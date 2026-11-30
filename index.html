@@ -122,6 +122,10 @@ body.editar #plano .elem{cursor:move}
 .mv-lista{margin:0;padding-left:22px;columns:2;font-size:13.5px;line-height:1.6}
 #mMesaVer .ver-img{max-height:46vh;object-fit:contain}
 .modal-fondo.oculto{display:none!important}
+.drive-est{font-size:12.5px;color:var(--suave);margin-top:5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.drive-est:empty{display:none}
+.drive-est .btn{padding:3px 9px;font-size:12.5px}
+.drive-est .ok{color:#2E7D4F}
 /* candado */
 #candado{position:fixed;inset:0;z-index:500;display:none;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 1px 1px, rgba(184,151,90,.18) 1px, transparent 0) 0 0/22px 22px, var(--marfil)}
 #candado.on{display:flex}
@@ -220,6 +224,7 @@ body:not(.editar) .solo-editar{display:none}
     </div>
   </div>
   <button class="btn" id="btnImprimir">🖨 Vista de impresión</button>
+  <button class="btn" id="btnDrive" title="Guardar las fotos en tu Google Drive">☁ Google Drive</button>
   <button class="btn" id="btnSalir" style="display:none" title="Borra los datos de este navegador y vuelve a pedir la clave">🔒 Cerrar sesión</button>
   <input type="file" id="fileXlsx" accept=".xlsx,.xls" hidden>
   <input type="file" id="fileJson" accept=".json,application/json" hidden>
@@ -297,6 +302,7 @@ body:not(.editar) .solo-editar{display:none}
       <label class="btn" for="tFile">📷 Subir foto</label><input type="file" id="tFile" accept="image/*" hidden>
       <button class="btn" id="tQuitarFoto" type="button">Quitar foto</button>
     </div>
+    <div class="drive-est"></div>
     <input type="text" id="tFotoLink" placeholder="…o pega un link de Google Drive" style="margin-top:6px">
     <img class="prevImg" id="tPrev" alt="">
   </div>
@@ -306,6 +312,19 @@ body:not(.editar) .solo-editar{display:none}
     <button class="btn" id="tVaciar">Vaciar</button>
     <button class="btn" data-cerrar>Cancelar</button>
     <button class="btn prim" id="tGuardar">Guardar</button>
+  </div>
+</div></div>
+
+<div class="modal-fondo" id="mDrive"><div class="modal">
+  <h3>☁ Fotos en Google Drive</h3>
+  <div class="info">Las fotos que subas se guardan en una carpeta de tu Google Drive (<b>Mesas Matri F&amp;Y</b>) y quedan visibles con su link para que se vean en la app desde cualquier dispositivo. La app solo puede ver los archivos que ella misma crea.</div>
+  <div class="campo"><label>Client ID de Google (termina en .apps.googleusercontent.com)</label><input type="text" id="dCid" placeholder="123456-abc.apps.googleusercontent.com"></div>
+  <label class="cand-rec" style="justify-content:flex-start"><input type="checkbox" id="dOn"> Guardar las fotos nuevas en mi Google Drive</label>
+  <div class="info" id="dEstado"></div>
+  <div class="acciones">
+    <a class="btn izq" id="dCarpeta" target="_blank" rel="noopener" style="display:none;text-decoration:none">📁 Abrir carpeta</a>
+    <button class="btn" id="dConectar">Conectar con Google</button>
+    <button class="btn prim" id="dGuardar">Guardar</button>
   </div>
 </div></div>
 
@@ -335,6 +354,7 @@ body:not(.editar) .solo-editar{display:none}
   </div>
   <div class="campo"><label>Foto</label>
     <div class="color-fila"><label class="btn" for="eFile">📷 Subir foto</label><input type="file" id="eFile" accept="image/*" hidden><button class="btn" id="eQuitarFoto" type="button">Quitar foto</button></div>
+    <div class="drive-est"></div>
     <input type="text" id="eImg" placeholder="…o pega un link de Google Drive" style="margin-top:6px"><img class="prevImg" id="ePrev" alt=""></div>
   <div class="campo"><label>Otro link (proveedor, Pinterest, video…)</label><input type="text" id="eLink" placeholder="https://…"></div>
   <div class="info">Para que la foto de Drive se vea: en Drive, <b>Compartir → Cualquier persona con el enlace → Lector</b>, y pega aquí ese link.</div>
@@ -1382,7 +1402,8 @@ function guardarFotos(){
   catch(e) { toast('No queda espacio para más fotos en este navegador. Quita alguna o usa un link de Google Drive.', 6000); return false; }
 }
 const esFotoLocal = r => /^foto:/.test(r || '');
-function srcFoto(ref, ancho){ if (!ref) return ''; if (esFotoLocal(ref)) return FOTOS[ref.slice(5)] || ''; return urlImagen(ref, ancho); }
+const CACHE_DRIVE = {}; // fotos recién subidas a Drive (Drive tarda unos segundos en generar la miniatura)
+function srcFoto(ref, ancho){ if (!ref) return ''; if (esFotoLocal(ref)) return FOTOS[ref.slice(5)] || ''; const id = driveId(ref); if (id && CACHE_DRIVE[id]) return CACHE_DRIVE[id]; return urlImagen(ref, ancho); }
 function fotosUsadas(st){
   const ids = new Set();
   (st.tables || []).forEach(t => { if (esFotoLocal(t.foto)) ids.add(t.foto.slice(5)); });
@@ -1408,9 +1429,20 @@ function comprimirImagen(file, max, q){
     img.src = url;
   });
 }
-async function subirFoto(file){
+async function subirFoto(file, nombre){
   if (!file) return null;
   if (!/^image\//.test(file.type)) { toast('Elige un archivo de imagen'); return null; }
+  if (driveListo()) {
+    try {
+      toast('Subiendo la foto a tu Google Drive…', 8000);
+      const alta = await comprimirImagen(file, 2000, .88);
+      const ext = alta.startsWith('data:image/png') ? '.png' : (alta.startsWith('data:image/webp') ? '.webp' : '.jpg');
+      const link = await subirADrive(alta, (nombre || 'Foto').replace(/[\\/:*?"<>|]/g, '-') + ext);
+      CACHE_DRIVE[driveId(link)] = alta;
+      toast('Foto guardada en tu Google Drive ✓ (carpeta “' + CARPETA_DRIVE + '”)', 4000);
+      return link;
+    } catch(e) { toast('No se pudo subir a Drive (' + e.message + '). La guardo dentro de la app.', 7000); }
+  }
   try {
     const d = await comprimirImagen(file, 1100, .8);
     const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -1422,6 +1454,106 @@ async function subirFoto(file){
 }
 function mostrarPrev(im, src){ if (!src) { im.style.display = 'none'; im.removeAttribute('src'); return; } im.onerror = () => { im.style.display = 'none'; }; im.onload = () => { im.style.display = 'block'; }; im.src = src; }
 function abrirLightbox(src){ if (!src) return; $('#lbImg').src = src; $('#lightbox').classList.add('on'); }
+
+/* ---------- Google Drive (Google Identity Services + Drive API, permiso drive.file) ---------- */
+const GOOGLE_CLIENT_ID_BUILD = "737746141845-gqf8an7j7piva0r7h2ga0t4jdf30c5ji.apps.googleusercontent.com";
+const CARPETA_DRIVE = 'Mesas Matri F&Y';
+const DRIVE = {token:null, exp:0, folderId:null, tc:null, pend:null};
+const ls = {get: k => { try { return localStorage.getItem(k); } catch(e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} }};
+function driveClientId(){ return (ls.get('mesasFY_gcid') || GOOGLE_CLIENT_ID_BUILD || '').trim(); }
+function driveActivo(){ return ls.get('mesasFY_drive_on') === '1' && !!driveClientId(); }
+function driveListo(){ return driveActivo() && DRIVE.token && Date.now() < DRIVE.exp; }
+try { const t = JSON.parse(sessionStorage.getItem('mesasFY_dtok') || 'null'); if (t && t.exp > Date.now()) { DRIVE.token = t.token; DRIVE.exp = t.exp; } } catch(e) {}
+function cargarGIS(){
+  return new Promise((ok, mal) => {
+    if (window.google && google.accounts && google.accounts.oauth2) return ok();
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = () => ok(); s.onerror = () => mal(new Error('No pude cargar Google (revisa tu internet)'));
+    document.head.appendChild(s);
+  });
+}
+async function prepararDrive(){
+  const cid = driveClientId(); if (!cid) return;
+  if (DRIVE.tc && DRIVE.tc._cid === cid) return;
+  await cargarGIS();
+  DRIVE.tc = google.accounts.oauth2.initTokenClient({client_id:cid, scope:'https://www.googleapis.com/auth/drive.file',
+    callback: r => {
+      const p = DRIVE.pend; DRIVE.pend = null;
+      if (r.error) { if (p) p.mal(new Error(r.error_description || r.error)); return; }
+      DRIVE.token = r.access_token; DRIVE.exp = Date.now() + (Number(r.expires_in || 3600) - 120) * 1000;
+      try { sessionStorage.setItem('mesasFY_dtok', JSON.stringify({token:DRIVE.token, exp:DRIVE.exp})); } catch(e) {}
+      if (p) p.ok();
+    },
+    error_callback: e => { const p = DRIVE.pend; DRIVE.pend = null; if (p) p.mal(new Error(e && e.type === 'popup_closed' ? 'Se cerró la ventana de Google' : (e && (e.message || e.type)) || 'No se pudo conectar')); }});
+  DRIVE.tc._cid = cid;
+}
+function conectarDrive(){ // llamar directo desde un clic (si no, el navegador bloquea la ventana de Google)
+  if (!DRIVE.tc) return Promise.reject(new Error('Google aún está cargando, intenta de nuevo en un segundo'));
+  return new Promise((ok, mal) => { DRIVE.pend = {ok, mal}; DRIVE.tc.requestAccessToken({prompt: DRIVE.token ? '' : 'consent'}); });
+}
+async function gfetch(url, opts){
+  opts = opts || {};
+  const r = await fetch(url, Object.assign({}, opts, {headers: Object.assign({Authorization:'Bearer ' + DRIVE.token}, opts.headers || {})}));
+  if (r.status === 401) { DRIVE.token = null; actualizarEstadoDrive(); throw new Error('la sesión de Google expiró, vuelve a conectar'); }
+  if (!r.ok) throw new Error('Drive ' + r.status + ': ' + (await r.text()).slice(0, 160));
+  return r.status === 204 ? {} : r.json();
+}
+async function carpetaDrive(){
+  if (DRIVE.folderId) return DRIVE.folderId;
+  let id = ls.get('mesasFY_drive_folder');
+  if (id) { try { const f = await gfetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,trashed`); if (!f.trashed) return DRIVE.folderId = id; } catch(e) {} }
+  const q = encodeURIComponent(`mimeType='application/vnd.google-apps.folder' and name='${CARPETA_DRIVE}' and trashed=false`);
+  const l = await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&spaces=drive`);
+  id = l.files && l.files[0] ? l.files[0].id : (await gfetch('https://www.googleapis.com/drive/v3/files?fields=id', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:CARPETA_DRIVE, mimeType:'application/vnd.google-apps.folder'})})).id;
+  ls.set('mesasFY_drive_folder', id);
+  return DRIVE.folderId = id;
+}
+async function subirADrive(dataUrl, nombre){
+  const folder = await carpetaDrive();
+  const blob = await (await fetch(dataUrl)).blob();
+  const fd = new FormData();
+  fd.append('metadata', new Blob([JSON.stringify({name:nombre, parents:[folder], description:'Subida desde la app de mesas F&Y'})], {type:'application/json'}));
+  fd.append('file', blob, nombre);
+  const f = await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', body:fd});
+  // "Cualquier persona con el enlace" puede ver: así la foto se muestra en la app (también a tu pareja)
+  await gfetch(`https://www.googleapis.com/drive/v3/files/${f.id}/permissions?fields=id`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({role:'reader', type:'anyone'})});
+  return `https://drive.google.com/file/d/${f.id}/view`;
+}
+function actualizarEstadoDrive(){
+  let h = '';
+  if (driveActivo()) h = driveListo() ? '<span class="ok">☁ Las fotos nuevas se guardan en tu Google Drive</span>' : '☁ Google Drive desconectado <button class="btn" type="button" data-conectar-drive>Conectar</button> (si no, la foto queda solo en la app)';
+  document.querySelectorAll('.drive-est').forEach(d => d.innerHTML = h);
+  const fid = DRIVE.folderId || ls.get('mesasFY_drive_folder');
+  const est = $('#dEstado');
+  if (est) est.innerHTML = !driveClientId() ? 'Falta pegar el <b>Client ID</b> de Google.' : (driveListo() ? '✅ Conectado a Google Drive.' : 'Desconectado. Presiona <b>Conectar con Google</b> (la conexión dura ~1 hora; después te la vuelve a pedir con un clic).');
+  const a = $('#dCarpeta'); if (a) { a.style.display = fid ? '' : 'none'; if (fid) a.href = 'https://drive.google.com/drive/folders/' + fid; }
+}
+async function clicConectar(){
+  try { await conectarDrive(); actualizarEstadoDrive(); toast('Conectado a Google Drive ✓'); try { await carpetaDrive(); actualizarEstadoDrive(); } catch(e) { toast(e.message, 6000); } }
+  catch(e) { toast('Google Drive: ' + e.message, 6000); actualizarEstadoDrive(); }
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-conectar-drive]')) { e.preventDefault(); clicConectar(); } });
+$('#btnDrive').onclick = () => {
+  $('#dCid').value = driveClientId(); $('#dOn').checked = ls.get('mesasFY_drive_on') === '1';
+  actualizarEstadoDrive(); abrirModal('#mDrive');
+  if (driveClientId()) prepararDrive().catch(e => toast(e.message, 6000));
+};
+$('#dCid').addEventListener('change', () => { ls.set('mesasFY_gcid', $('#dCid').value.trim()); DRIVE.tc = null; prepararDrive().catch(e => toast(e.message, 6000)); actualizarEstadoDrive(); });
+$('#dConectar').onclick = () => {
+  const cid = $('#dCid').value.trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(cid)) { toast('Pega primero el Client ID (termina en .apps.googleusercontent.com)', 5000); return; }
+  if (cid !== driveClientId()) { ls.set('mesasFY_gcid', cid); DRIVE.tc = null; prepararDrive().then(() => toast('Listo, presiona “Conectar con Google” de nuevo')).catch(e => toast(e.message, 6000)); return; }
+  if (!location.protocol.startsWith('http')) { toast('La conexión con Google funciona desde el link de internet (https), no abriendo el archivo directo.', 7000); return; }
+  $('#dOn').checked = true; ls.set('mesasFY_drive_on', '1'); clicConectar();
+};
+$('#dGuardar').onclick = () => {
+  const cid = $('#dCid').value.trim();
+  if (cid && cid !== driveClientId()) { ls.set('mesasFY_gcid', cid); DRIVE.tc = null; }
+  ls.set('mesasFY_drive_on', $('#dOn').checked ? '1' : '0');
+  if (driveActivo()) prepararDrive().catch(() => {});
+  actualizarEstadoDrive(); cerrarModales();
+  toast($('#dOn').checked ? 'Las fotos nuevas se guardarán en Google Drive' : 'Las fotos quedarán guardadas solo en la app');
+};
 
 /* Colores: hex / rgb */
 function parseColor(txt){
@@ -1448,7 +1580,7 @@ $('#eColores').addEventListener('click', e => { const s = e.target.closest('[dat
 let eFotoRef = '';
 function previewImg(){ const v = $('#eImg').value.trim(); mostrarPrev($('#ePrev'), v ? urlImagen(urlSegura(v), 500) : srcFoto(eFotoRef, 500)); }
 $('#eImg').addEventListener('input', () => { if ($('#eImg').value.trim()) eFotoRef = ''; previewImg(); });
-$('#eFile').onchange = async e => { const r = await subirFoto(e.target.files[0]); e.target.value = ''; if (r) { eFotoRef = r; $('#eImg').value = ''; $('#eImg').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; previewImg(); } };
+$('#eFile').onchange = async e => { const ee = E(elemEdit); const r = await subirFoto(e.target.files[0], ($('#eNombre').value.trim() || (ee && ee.nombre) || 'Elemento del plano'));e.target.value = ''; if (r) { eFotoRef = r; $('#eImg').value = ''; $('#eImg').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; previewImg(); } };
 $('#eQuitarFoto').onclick = () => { eFotoRef = ''; $('#eImg').value = ''; $('#eImg').placeholder = '…o pega un link de Google Drive'; previewImg(); };
 function abrirElem(id){
   const el = E(id); if (!el) return; elemEdit = id;
@@ -1462,7 +1594,7 @@ function abrirElem(id){
   $('#eEtiq').checked = el.etiqueta !== false; $('#eVert').checked = !!el.vertical;
   eFotoRef = esFotoLocal(el.imagen) ? el.imagen : '';
   $('#eImg').value = eFotoRef ? '' : (el.imagen || ''); $('#eImg').placeholder = eFotoRef ? '✓ Foto subida (o pega un link para reemplazarla)' : '…o pega un link de Google Drive';
-  $('#eLink').value = el.link || ''; previewImg();
+  $('#eLink').value = el.link || ''; previewImg(); actualizarEstadoDrive();
   abrirModal('#mElem'); setTimeout(() => $('#eNombre').focus(), 50);
 }
 $('#eGuardar').onclick = () => {
@@ -1776,7 +1908,7 @@ function abrirMesa(tid){
   mesaFoto = esFotoLocal(t.foto) ? t.foto : '';
   $('#tFotoLink').value = mesaFoto ? '' : (t.foto || '');
   $('#tFotoLink').placeholder = mesaFoto ? '✓ Foto subida (o pega un link para reemplazarla)' : '…o pega un link de Google Drive';
-  prevMesa();
+  prevMesa(); actualizarEstadoDrive();
   abrirModal('#mMesa');
 }
 let mesaColor = null, mesaFoto = '';
@@ -1797,7 +1929,7 @@ if (!window.EyeDropper) $('#tGotas').title = 'Disponible en Chrome o Edge de com
 $('#tSinColor').onclick = () => ponerColorMesa(null);
 function prevMesa(){ const v = $('#tFotoLink').value.trim(); mostrarPrev($('#tPrev'), v ? urlImagen(urlSegura(v), 500) : srcFoto(mesaFoto, 500)); }
 $('#tFotoLink').addEventListener('input', () => { if ($('#tFotoLink').value.trim()) mesaFoto = ''; prevMesa(); });
-$('#tFile').onchange = async e => { const r = await subirFoto(e.target.files[0]); e.target.value = ''; if (r) { mesaFoto = r; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; prevMesa(); } };
+$('#tFile').onchange = async e => { const tt = T(mesaEdit); const r = await subirFoto(e.target.files[0], tt ? `Mesa ${tt.num} - ${tt.nombre}` : 'Mesa');e.target.value = ''; if (r) { mesaFoto = r; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; prevMesa(); } };
 $('#tQuitarFoto').onclick = () => { mesaFoto = ''; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '…o pega un link de Google Drive'; prevMesa(); };
 
 /* Ficha de mesa (clic en modo "Sentar invitados"): foto arriba + invitados */
@@ -2029,6 +2161,7 @@ function iniciar(){
     setTimeout(() => toast(r.esp ? `Cargué el Excel. ${r.esp} invitado(s) no cupieron en su mesa y quedaron en "Por ubicar" (⚠).` : 'Cargué la distribución del Excel.', 5000), 300);
   }
   cargarFotos(); podarFotos();
+  if (driveActivo()) prepararDrive().catch(() => {});
   opcionesFiltros(); render(); actualizarAyuda(); requestAnimationFrame(ajustar);
   window.__app = {get S(){ return S; }, soltarEnSilla, soltarEnMesa, desasignar, deshacer, rehacer, ubicacion, get selId(){ return selId; }};
 }
