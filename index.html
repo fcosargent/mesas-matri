@@ -111,6 +111,17 @@ body.editar #plano .elem{cursor:move}
 #lightbox.on{display:flex}
 #lightbox img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 #lightbox .cerrar{position:absolute;top:14px;right:18px;color:#fff;font-size:30px}
+/* color y foto de mesa */
+.color-fila{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.color-fila input[type=color]{width:46px;height:36px;padding:2px;border:1px solid var(--linea);border-radius:8px;background:var(--marfil);cursor:pointer}
+.color-fila input[type=text]{flex:1;min-width:120px;border:1px solid var(--linea);border-radius:8px;padding:7px 9px;background:var(--marfil);font-family:Consolas,monospace}
+.color-fila label.btn{display:inline-block;cursor:pointer;color:var(--tinta);font-size:14px;margin:0}
+.rgb{font-size:12px;color:var(--suave);margin-top:4px;font-family:Consolas,monospace}
+.mv-cab{display:flex;align-items:center;gap:10px}
+.mv-color{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex:none}
+.mv-lista{margin:0;padding-left:22px;columns:2;font-size:13.5px;line-height:1.6}
+#mMesaVer .ver-img{max-height:46vh;object-fit:contain}
+.modal-fondo.oculto{display:none!important}
 /* candado */
 #candado{position:fixed;inset:0;z-index:500;display:none;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 1px 1px, rgba(184,151,90,.18) 1px, transparent 0) 0 0/22px 22px, var(--marfil)}
 #candado.on{display:flex}
@@ -271,6 +282,24 @@ body:not(.editar) .solo-editar{display:none}
   <div class="campo"><label>Nombre / grupo</label><input type="text" id="tNombre"></div>
   <div class="campo"><label>Número</label><input type="number" id="tNum" min="1" max="99"></div>
   <div class="campo"><label>Capacidad (puestos)</label><select id="tCap"></select></div>
+  <div class="campo"><label>Color de la mesa</label>
+    <div class="color-fila">
+      <input type="color" id="tColor" title="Elegir color (en Chrome/Edge trae su propio cuentagotas)">
+      <input type="text" id="tHex" placeholder="#B8975A o 184,151,90" maxlength="22" title="Hexadecimal (#RRGGBB) o RGB (r,g,b)">
+      <button class="btn" id="tGotas" type="button" title="Toma un color de cualquier parte de la pantalla">💧 Cuentagotas</button>
+      <button class="btn" id="tSinColor" type="button" title="Volver al dorado original">Original</button>
+    </div>
+    <div class="rgb" id="tRgb"></div>
+    <div class="colores" id="tColores"></div>
+  </div>
+  <div class="campo"><label>Foto / logo de la mesa</label>
+    <div class="color-fila">
+      <label class="btn" for="tFile">📷 Subir foto</label><input type="file" id="tFile" accept="image/*" hidden>
+      <button class="btn" id="tQuitarFoto" type="button">Quitar foto</button>
+    </div>
+    <input type="text" id="tFotoLink" placeholder="…o pega un link de Google Drive" style="margin-top:6px">
+    <img class="prevImg" id="tPrev" alt="">
+  </div>
   <div class="info" id="mMesaInfo"></div>
   <div class="acciones">
     <button class="btn peligro izq" id="tBorrar">Eliminar mesa</button>
@@ -278,6 +307,14 @@ body:not(.editar) .solo-editar{display:none}
     <button class="btn" data-cerrar>Cancelar</button>
     <button class="btn prim" id="tGuardar">Guardar</button>
   </div>
+</div></div>
+
+<div class="modal-fondo" id="mMesaVer"><div class="modal">
+  <img class="ver-img" id="mvImg" alt="Foto de la mesa" title="Clic para ampliar">
+  <div class="mv-cab"><span class="mv-color" id="mvColor"></span><h3 id="mvTit" style="margin:0"></h3></div>
+  <div class="tsub" id="mvSub" style="color:var(--suave);margin:2px 0 8px"></div>
+  <ol class="mv-lista" id="mvLista"></ol>
+  <div class="acciones"><button class="btn" id="mvEditar">✎ Editar mesa (color, foto…)</button><button class="btn prim" data-cerrar>Cerrar</button></div>
 </div></div>
 
 <div class="modal-fondo" id="mElem"><div class="modal">
@@ -296,7 +333,9 @@ body:not(.editar) .solo-editar{display:none}
     <div class="campo"><label>Tamaño del nombre</label><select id="eTam"><option value="">Automático</option><option value="24">Chico</option><option value="40">Mediano</option><option value="70">Grande</option><option value="110">Muy grande</option></select></div>
     <div class="campo"><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;color:var(--tinta);font-size:13px"><input type="checkbox" id="eEtiq"> Mostrar nombre en el plano</label><label style="display:flex;gap:6px;align-items:center;color:var(--tinta);font-size:13px"><input type="checkbox" id="eVert"> Nombre vertical</label></div>
   </div>
-  <div class="campo"><label>Foto (link de Google Drive o de una imagen)</label><input type="text" id="eImg" placeholder="https://drive.google.com/file/d/…/view?usp=sharing"><img class="prevImg" id="ePrev" alt=""></div>
+  <div class="campo"><label>Foto</label>
+    <div class="color-fila"><label class="btn" for="eFile">📷 Subir foto</label><input type="file" id="eFile" accept="image/*" hidden><button class="btn" id="eQuitarFoto" type="button">Quitar foto</button></div>
+    <input type="text" id="eImg" placeholder="…o pega un link de Google Drive" style="margin-top:6px"><img class="prevImg" id="ePrev" alt=""></div>
   <div class="campo"><label>Otro link (proveedor, Pinterest, video…)</label><input type="text" id="eLink" placeholder="https://…"></div>
   <div class="info">Para que la foto de Drive se vea: en Drive, <b>Compartir → Cualquier persona con el enlace → Lector</b>, y pega aquí ese link.</div>
   <div class="acciones">
@@ -969,7 +1008,7 @@ function inicial(){
   const esp = sentarSugeridos(st);
   return {st, esp};
 }
-function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) {} }
+function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) { if (typeof toast === 'function') toast('No se pudo guardar en este navegador (sin espacio). Exporta un respaldo.', 6000); } }
 function cargar(){
   try { const raw = localStorage.getItem(CLAVE); if (raw) { const o = JSON.parse(raw); if (o && o.guests && o.tables) return o; } } catch(e) {}
   return null;
@@ -1103,17 +1142,27 @@ function renderPlano(){
       }
     });
     // cuerpo
-    const stroke = mal ? '#C0392B' : '#C2A468', sw = mal ? 7 : 3;
-    if (t.tipo === 'rect') h += `<rect class="mesa-cuerpo" data-centro="${t.id}" x="${t.x-RECT.w/2}" y="${t.y-RECT.h/2}" width="${RECT.w}" height="${RECT.h}" rx="14" fill="url(#gRect)" stroke="${stroke}" stroke-width="${sw}" filter="url(#sombra)"/>`;
-    else h += `<circle class="mesa-cuerpo" data-centro="${t.id}" cx="${t.x}" cy="${t.y}" r="${R_MESA}" fill="url(#gMesa)" stroke="${stroke}" stroke-width="${sw}" filter="url(#sombra)"/>`;
+    const stroke = mal ? '#C0392B' : (t.color ? oscurecer(t.color, .3) : '#C2A468'), sw = mal ? 7 : (t.color ? 4 : 3);
+    let fillMesa = t.tipo === 'rect' ? 'url(#gRect)' : 'url(#gMesa)';
+    if (t.color) {
+      h += `<defs><radialGradient id="gm_${t.id}" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="${aclarar(t.color, .35)}"/><stop offset="1" stop-color="${t.color}"/></radialGradient></defs>`;
+      fillMesa = `url(#gm_${t.id})`;
+    }
+    const tc = t.color && luz(t.color) < .5 ? 'fill:#FFFFFF' : '';
+    if (t.tipo === 'rect') h += `<rect class="mesa-cuerpo" data-centro="${t.id}" x="${t.x-RECT.w/2}" y="${t.y-RECT.h/2}" width="${RECT.w}" height="${RECT.h}" rx="14" fill="${fillMesa}" stroke="${stroke}" stroke-width="${sw}" filter="url(#sombra)"/>`;
+    else h += `<circle class="mesa-cuerpo" data-centro="${t.id}" cx="${t.x}" cy="${t.y}" r="${R_MESA}" fill="${fillMesa}" stroke="${stroke}" stroke-width="${sw}" filter="url(#sombra)"/>`;
+    if (t.foto) {
+      const bx = t.tipo === 'rect' ? t.x + RECT.w/2 - 24 : t.x + R_MESA*0.74, by = t.tipo === 'rect' ? t.y - RECT.h/2 + 24 : t.y - R_MESA*0.74;
+      h += `<g data-centro="${t.id}"><title>Tiene foto: clic para verla</title><circle cx="${bx}" cy="${by}" r="19" fill="#fff" stroke="${stroke}" stroke-width="3"/><text x="${bx}" y="${by + 7}" text-anchor="middle" style="font-size:19px">📷</text></g>`;
+    }
     const nom = corto(t.nombre, t.tipo === 'rect' ? 40 : 15);
     if (t.tipo === 'rect') {
-      h += `<text class="mesa-num" x="${t.x}" y="${t.y-4}" style="pointer-events:none">Mesa ${t.num} · ${esc(nom)}</text>`;
-      h += `<text class="mesa-cnt${mal?' mal':''}" x="${t.x}" y="${t.y+34}" style="pointer-events:none">${ocup}/${t.cap}${esp?' · '+esp+' en espera':''}</text>`;
+      h += `<text class="mesa-num" x="${t.x}" y="${t.y-4}" style="pointer-events:none;${tc}">Mesa ${t.num} · ${esc(nom)}</text>`;
+      h += `<text class="mesa-cnt${mal?' mal':''}" x="${t.x}" y="${t.y+34}" style="pointer-events:none;${tc}">${ocup}/${t.cap}${esp?' · '+esp+' en espera':''}</text>`;
     } else {
-      h += `<text class="mesa-num" x="${t.x}" y="${t.y-12}" style="pointer-events:none">${t.num}</text>`;
-      h += `<text class="mesa-nom" x="${t.x}" y="${t.y+12}" style="pointer-events:none">${esc(nom)}</text>`;
-      h += `<text class="mesa-cnt${mal?' mal':''}" x="${t.x}" y="${t.y+40}" style="pointer-events:none">${ocup}/${t.cap}${esp?' ⚠'+esp:''}</text>`;
+      h += `<text class="mesa-num" x="${t.x}" y="${t.y-12}" style="pointer-events:none;${tc}">${t.num}</text>`;
+      h += `<text class="mesa-nom" x="${t.x}" y="${t.y+12}" style="pointer-events:none;${tc}">${esc(nom)}</text>`;
+      h += `<text class="mesa-cnt${mal?' mal':''}" x="${t.x}" y="${t.y+40}" style="pointer-events:none;${tc}">${ocup}/${t.cap}${esp?' ⚠'+esp:''}</text>`;
     }
     h += `</g>`;
   });
@@ -1163,6 +1212,7 @@ const PLANTILLAS = [
 ];
 const COLORES = ['#E8D9B5','#FFFEFB','#D8ECF7','#A9D8C2','#8FCBB0','#CFE3CB','#F4C2D7','#CDB4F2','#F7C948','#FFB766','#E57373','#2E2B3F','#17142B'];
 function hexRgb(h){ h = String(h || '#cccccc').replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function aclarar(h, k){ return '#' + hexRgb(h).map(v => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); }
 function oscurecer(h, k){ return '#' + hexRgb(h).map(v => Math.round(v * (1 - k)).toString(16).padStart(2, '0')).join(''); }
 function luz(h){ const [r, g, b] = hexRgb(h); return (0.299*r + 0.587*g + 0.114*b) / 255; }
 function bbox(el){
@@ -1321,14 +1371,85 @@ $('#btnEditElem').onclick = () => { if (selId) abrirElem(selId); };
 /* Fotos de Google Drive */
 function driveId(u){ const m = /\/d\/([\w-]{15,})/.exec(u || '') || /[?&]id=([\w-]{15,})/.exec(u || ''); return m ? m[1] : null; }
 function urlImagen(u, ancho){ const id = driveId(u); return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w${ancho}` : u; }
-function urlSegura(u){ u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^[a-z]+:/i, ''); return u; }
+function urlSegura(u){ u = String(u || '').trim(); if (!u) return ''; if (/^foto:[\w-]+$/.test(u)) return u; if (!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^[a-z]+:/i, ''); return u; }
+
+/* Fotos subidas desde la app: se comprimen y se guardan en este navegador (y en el respaldo .json) */
+const CLAVE_FOTOS = 'mesasFY_fotos_v1';
+let FOTOS = {};
+function cargarFotos(){ try { FOTOS = JSON.parse(localStorage.getItem(CLAVE_FOTOS) || '{}') || {}; } catch(e) { FOTOS = {}; } }
+function guardarFotos(){
+  try { localStorage.setItem(CLAVE_FOTOS, JSON.stringify(FOTOS)); return true; }
+  catch(e) { toast('No queda espacio para más fotos en este navegador. Quita alguna o usa un link de Google Drive.', 6000); return false; }
+}
+const esFotoLocal = r => /^foto:/.test(r || '');
+function srcFoto(ref, ancho){ if (!ref) return ''; if (esFotoLocal(ref)) return FOTOS[ref.slice(5)] || ''; return urlImagen(ref, ancho); }
+function fotosUsadas(st){
+  const ids = new Set();
+  (st.tables || []).forEach(t => { if (esFotoLocal(t.foto)) ids.add(t.foto.slice(5)); });
+  (st.elementos || []).forEach(e => { if (esFotoLocal(e.imagen)) ids.add(e.imagen.slice(5)); });
+  return ids;
+}
+function podarFotos(){ const usadas = fotosUsadas(S); let cambio = false; Object.keys(FOTOS).forEach(k => { if (!usadas.has(k)) { delete FOTOS[k]; cambio = true; } }); if (cambio) guardarFotos(); }
+function fotosDe(st){ const o = {}; fotosUsadas(st).forEach(k => { if (FOTOS[k]) o[k] = FOTOS[k]; }); return o; }
+function comprimirImagen(file, max, q){
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d');
+      const conAlfa = /png|gif|webp|svg/i.test(file.type);
+      if (!conAlfa) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); }
+      cx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      let d = cv.toDataURL(conAlfa ? 'image/webp' : 'image/jpeg', q);
+      if (conAlfa && !d.startsWith('data:image/webp')) d = cv.toDataURL('image/png');
+      ok(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No pude leer esa imagen')); };
+    img.src = url;
+  });
+}
+async function subirFoto(file){
+  if (!file) return null;
+  if (!/^image\//.test(file.type)) { toast('Elige un archivo de imagen'); return null; }
+  try {
+    const d = await comprimirImagen(file, 1100, .8);
+    const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    FOTOS[id] = d;
+    if (!guardarFotos()) { delete FOTOS[id]; return null; }
+    toast('Foto cargada (' + Math.round(d.length * 0.75 / 1024) + ' KB)');
+    return 'foto:' + id;
+  } catch(e) { toast(e.message); return null; }
+}
+function mostrarPrev(im, src){ if (!src) { im.style.display = 'none'; im.removeAttribute('src'); return; } im.onerror = () => { im.style.display = 'none'; }; im.onload = () => { im.style.display = 'block'; }; im.src = src; }
+function abrirLightbox(src){ if (!src) return; $('#lbImg').src = src; $('#lightbox').classList.add('on'); }
+
+/* Colores: hex / rgb */
+function parseColor(txt){
+  const s = String(txt || '').trim();
+  let m = /^#?([0-9a-f]{6})$/i.exec(s); if (m) return '#' + m[1].toLowerCase();
+  m = /^#?([0-9a-f]{3})$/i.exec(s); if (m) return '#' + m[1].split('').map(c => c + c).join('').toLowerCase();
+  m = /^(?:rgb\s*\()?\s*(\d{1,3})\s*[,; ]\s*(\d{1,3})\s*[,; ]\s*(\d{1,3})\s*\)?$/i.exec(s);
+  if (m && [m[1], m[2], m[3]].every(v => +v <= 255)) return '#' + [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join('');
+  return null;
+}
+const textoRgb = h => { const [r, g, b] = hexRgb(h); return `HEX ${h.toUpperCase()} · RGB ${r}, ${g}, ${b}`; };
+async function cuentagotas(modalSel){
+  if (!window.EyeDropper) { toast('Tu navegador no tiene cuentagotas: usa Chrome o Edge en computador, o el selector de color'); return null; }
+  const m = $(modalSel); m.classList.add('oculto');
+  try { const r = await new EyeDropper().open(); return r.sRGBHex; }
+  catch(e) { return null; }
+  finally { m.classList.remove('oculto'); }
+}
 
 /* Editor de elemento */
 let elemEdit = null;
 $('#eColores').innerHTML = COLORES.map(c => `<span data-c="${c}" style="background:${c}" title="${c}"></span>`).join('');
 $('#eColores').addEventListener('click', e => { const s = e.target.closest('[data-c]'); if (s) $('#eColor').value = s.dataset.c; });
-function previewImg(){ const v = $('#eImg').value.trim(), im = $('#ePrev'); if (!v) { im.style.display = 'none'; return; } im.onerror = () => { im.style.display = 'none'; }; im.onload = () => { im.style.display = 'block'; }; im.src = urlImagen(urlSegura(v), 500); }
-$('#eImg').addEventListener('input', previewImg);
+let eFotoRef = '';
+function previewImg(){ const v = $('#eImg').value.trim(); mostrarPrev($('#ePrev'), v ? urlImagen(urlSegura(v), 500) : srcFoto(eFotoRef, 500)); }
+$('#eImg').addEventListener('input', () => { if ($('#eImg').value.trim()) eFotoRef = ''; previewImg(); });
+$('#eFile').onchange = async e => { const r = await subirFoto(e.target.files[0]); e.target.value = ''; if (r) { eFotoRef = r; $('#eImg').value = ''; $('#eImg').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; previewImg(); } };
+$('#eQuitarFoto').onclick = () => { eFotoRef = ''; $('#eImg').value = ''; $('#eImg').placeholder = '…o pega un link de Google Drive'; previewImg(); };
 function abrirElem(id){
   const el = E(id); if (!el) return; elemEdit = id;
   const tipos = {rect:'Rectángulo', circle:'Círculo', poly:'Polígono', punto:'Punto'};
@@ -1339,7 +1460,9 @@ function abrirElem(id){
   $('#eTam').value = el.tam && [24,40,70,110].includes(el.tam) ? String(el.tam) : '';
   if (el.tam && ![24,40,70,110].includes(el.tam)) { const o = document.createElement('option'); o.value = el.tam; o.textContent = 'Actual (' + el.tam + ')'; $('#eTam').appendChild(o); $('#eTam').value = String(el.tam); }
   $('#eEtiq').checked = el.etiqueta !== false; $('#eVert').checked = !!el.vertical;
-  $('#eImg').value = el.imagen || ''; $('#eLink').value = el.link || ''; previewImg();
+  eFotoRef = esFotoLocal(el.imagen) ? el.imagen : '';
+  $('#eImg').value = eFotoRef ? '' : (el.imagen || ''); $('#eImg').placeholder = eFotoRef ? '✓ Foto subida (o pega un link para reemplazarla)' : '…o pega un link de Google Drive';
+  $('#eLink').value = el.link || ''; previewImg();
   abrirModal('#mElem'); setTimeout(() => $('#eNombre').focus(), 50);
 }
 $('#eGuardar').onclick = () => {
@@ -1348,7 +1471,7 @@ $('#eGuardar').onclick = () => {
     const colorNuevo = $('#eColor').value, cambioColor = colorNuevo.toLowerCase() !== String(el.color).toLowerCase();
     Object.assign(el, {nombre:$('#eNombre').value.trim(), icono:$('#eIcono').value.trim(), descripcion:$('#eDesc').value.trim(),
       color:colorNuevo, patron:$('#ePatron').value, opacidad:+$('#eOpac').value, tam:$('#eTam').value ? +$('#eTam').value : null,
-      etiqueta:$('#eEtiq').checked, vertical:$('#eVert').checked, imagen:urlSegura($('#eImg').value), link:urlSegura($('#eLink').value)});
+      etiqueta:$('#eEtiq').checked, vertical:$('#eVert').checked, imagen:$('#eImg').value.trim() ? urlSegura($('#eImg').value) : eFotoRef, link:urlSegura($('#eLink').value)});
     if (cambioColor) el.borde = null;
   });
   cerrarModales(); actualizarAyuda();
@@ -1371,16 +1494,16 @@ function verElem(id){
   const el = E(id); if (!el) return; elemVer = id;
   $('#vTit').textContent = ((el.icono ? el.icono + ' ' : '') + (el.nombre || 'Elemento del plano')).trim();
   const im = $('#vImg'); $('#vAviso').style.display = 'none';
-  if (el.imagen) { im.style.display = 'block'; im.onerror = () => { im.style.display = 'none'; $('#vAviso').style.display = 'block'; }; im.src = urlImagen(el.imagen, 1000); }
+  if (el.imagen) { im.style.display = 'block'; im.onerror = () => { im.style.display = 'none'; $('#vAviso').style.display = 'block'; }; im.src = srcFoto(el.imagen, 1000); }
   else { im.style.display = 'none'; im.removeAttribute('src'); }
   $('#vDesc').textContent = el.descripcion || (tieneDetalles(el) ? '' : 'Todavía no tiene detalles. Usa “Editar” para agregar una descripción y una foto.');
   let l = '';
-  if (el.imagen) l += `<a href="${esc(el.imagen)}" target="_blank" rel="noopener">📷 Abrir foto en Drive</a>`;
+  if (el.imagen && !esFotoLocal(el.imagen)) l += `<a href="${esc(el.imagen)}" target="_blank" rel="noopener">📷 Abrir foto en Drive</a>`;
   if (el.link) l += `<a href="${esc(el.link)}" target="_blank" rel="noopener">🔗 Abrir link</a>`;
   $('#vLinks').innerHTML = l;
   abrirModal('#mVer');
 }
-$('#vImg').onclick = () => { const el = E(elemVer); if (!el) return; $('#lbImg').src = urlImagen(el.imagen, 2400); $('#lightbox').classList.add('on'); };
+$('#vImg').onclick = () => { const el = E(elemVer); if (el) abrirLightbox(srcFoto(el.imagen, 2400)); };
 $('#lightbox').onclick = () => $('#lightbox').classList.remove('on');
 $('#vEditar').onclick = () => { const id = elemVer; cerrarModales(); abrirElem(id); };
 
@@ -1581,7 +1704,7 @@ function finPuntero(e){
     else if (o.tipo === 'panel' && d.origen === 'silla') desasignar(d.gid);
   } else if (d.tipo === 'mesa') {
     if (d.activo) { guardar(); render(); } else abrirMesa(d.tid);
-  } else if (d.tipo === 'clicMesa') { if (e.type === 'pointerup') abrirMesa(d.tid); }
+  } else if (d.tipo === 'clicMesa') { if (e.type === 'pointerup') verMesa(d.tid); }
   else if (d.tipo === 'clicElem') { const el = E(d.eid); if (e.type === 'pointerup' && el && tieneDetalles(el)) verElem(d.eid); }
   else if (d.tipo === 'dibujo') { if (e.type === 'pointerup') terminarDibujo(); else { dibujo = null; renderPlano(); } }
   else if (d.tipo === 'elem' || d.tipo === 'handle') {
@@ -1641,7 +1764,7 @@ $('#btnAddInv').onclick = () => abrirInvitado(null);
 
 let mesaEdit = null;
 function abrirMesa(tid){
-  const t = T(tid); mesaEdit = tid;
+  const t = T(tid); if (!t) return; mesaEdit = tid;
   $('#mMesaTit').textContent = 'Mesa ' + t.num;
   $('#tNombre').value = t.nombre; $('#tNum').value = t.num;
   const ops = t.tipo === 'rect' ? [8,10,12,14,16,18,20,22,24] : [8,10,12];
@@ -1649,10 +1772,52 @@ function abrirMesa(tid){
   $('#tCap').innerHTML = ops.sort((a,b) => a-b).map(n => `<option value="${n}">${n} puestos</option>`).join(''); $('#tCap').value = t.cap;
   const ocup = t.seats.filter(Boolean).length, esp = enEspera(t);
   $('#mMesaInfo').innerHTML = `${t.tipo === 'rect' ? 'Mesa rectangular (novios)' : 'Mesa redonda'} · ${ocup} sentados${esp ? ` · <b style="color:#C0392B">${esp} en espera</b> (no cupieron)` : ''}.` + (modo === 'sentar' ? '<br>Para moverla, cambia a "Editar plano".' : '');
+  mesaColor = t.color || null; ponerColorMesa(mesaColor);
+  mesaFoto = esFotoLocal(t.foto) ? t.foto : '';
+  $('#tFotoLink').value = mesaFoto ? '' : (t.foto || '');
+  $('#tFotoLink').placeholder = mesaFoto ? '✓ Foto subida (o pega un link para reemplazarla)' : '…o pega un link de Google Drive';
+  prevMesa();
   abrirModal('#mMesa');
 }
+let mesaColor = null, mesaFoto = '';
+const COLOR_MESA_BASE = '#E3CE9F';
+function ponerColorMesa(c){
+  mesaColor = c;
+  const h = c || COLOR_MESA_BASE;
+  $('#tColor').value = h; $('#tHex').value = c ? c.toUpperCase() : '';
+  $('#tHex').placeholder = 'Original (' + COLOR_MESA_BASE + ') · escribe #RRGGBB o r,g,b';
+  $('#tRgb').textContent = c ? textoRgb(c) : 'Color original dorado';
+}
+$('#tColores').innerHTML = ['#E3CE9F','#F4C2D7','#E8A0B4','#CDB4F2','#A4C2F4','#8FCBB0','#B7D8A8','#F7C948','#FFB766','#E57373','#2E2B3F','#FFFFFF'].map(c => `<span data-c="${c}" style="background:${c}" title="${c}"></span>`).join('');
+$('#tColores').addEventListener('click', e => { const s = e.target.closest('[data-c]'); if (s) ponerColorMesa(s.dataset.c.toLowerCase()); });
+$('#tColor').addEventListener('input', () => ponerColorMesa($('#tColor').value));
+$('#tHex').addEventListener('input', () => { const c = parseColor($('#tHex').value); if (c) { mesaColor = c; $('#tColor').value = c; $('#tRgb').textContent = textoRgb(c); } else if ($('#tHex').value.trim()) $('#tRgb').textContent = 'Formato: #RRGGBB (ej. #E8A0B4) o r,g,b (ej. 232,160,180)'; });
+$('#tGotas').onclick = async () => { const c = await cuentagotas('#mMesa'); if (c) ponerColorMesa(c.toLowerCase()); };
+if (!window.EyeDropper) $('#tGotas').title = 'Disponible en Chrome o Edge de computador';
+$('#tSinColor').onclick = () => ponerColorMesa(null);
+function prevMesa(){ const v = $('#tFotoLink').value.trim(); mostrarPrev($('#tPrev'), v ? urlImagen(urlSegura(v), 500) : srcFoto(mesaFoto, 500)); }
+$('#tFotoLink').addEventListener('input', () => { if ($('#tFotoLink').value.trim()) mesaFoto = ''; prevMesa(); });
+$('#tFile').onchange = async e => { const r = await subirFoto(e.target.files[0]); e.target.value = ''; if (r) { mesaFoto = r; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; prevMesa(); } };
+$('#tQuitarFoto').onclick = () => { mesaFoto = ''; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '…o pega un link de Google Drive'; prevMesa(); };
+
+/* Ficha de mesa (clic en modo "Sentar invitados"): foto arriba + invitados */
+let mesaVer = null;
+function verMesa(tid){
+  const t = T(tid); if (!t) return; mesaVer = tid;
+  const im = $('#mvImg'), src = srcFoto(t.foto, 1000);
+  if (src) { im.style.display = 'block'; im.onerror = () => { im.style.display = 'none'; }; im.src = src; } else { im.style.display = 'none'; im.removeAttribute('src'); }
+  $('#mvColor').style.background = t.color || COLOR_MESA_BASE;
+  $('#mvTit').textContent = 'Mesa ' + t.num + ' · ' + t.nombre;
+  const ocup = t.seats.filter(Boolean).length, esp = enEspera(t);
+  $('#mvSub').textContent = `${ocup}/${t.cap} sentados${esp ? ' · ' + esp + ' en espera' : ''}${t.foto ? '' : ' · Sin foto: agrégala con “Editar mesa”'}`;
+  $('#mvLista').innerHTML = t.seats.map(id => { const g = id && G(id); return g ? `<li>${esc(bonito(g.nombre))}${g.esNino ? ' <small>(niño/a)</small>' : ''}</li>` : '<li style="color:#bbb">libre</li>'; }).join('');
+  abrirModal('#mMesaVer');
+}
+$('#mvImg').onclick = () => { const t = T(mesaVer); if (t) abrirLightbox(srcFoto(t.foto, 2400)); };
+$('#mvEditar').onclick = () => { const id = mesaVer; cerrarModales(); abrirMesa(id); };
 $('#tGuardar').onclick = () => {
-  const t0 = T(mesaEdit), cap = +$('#tCap').value, num = +$('#tNum').value || t0.num;
+  const t0 = T(mesaEdit); if (!t0) { cerrarModales(); return; }
+  const cap = +$('#tCap').value, num = +$('#tNum').value || t0.num;
   if (num !== t0.num && S.tables.some(t => t.num === num)) { toast('Ya existe la Mesa ' + num); return; }
   const fuera = t0.seats.slice(cap).filter(Boolean).length;
   if (fuera && !confirm(`Al bajar a ${cap} puestos, ${fuera} invitado(s) volverán a "Por ubicar". ¿Continuar?`)) return;
@@ -1662,6 +1827,8 @@ $('#tGuardar').onclick = () => {
     if (cap > t.cap) t.seats = t.seats.concat(new Array(cap - t.cap).fill(null));
     else if (cap < t.cap) { const extra = t.seats.slice(cap).filter(Boolean); t.seats = t.seats.slice(0, cap); extra.forEach(id => { const i = t.seats.indexOf(null); if (i >= 0) t.seats[i] = id; }); }
     t.cap = cap;
+    t.color = mesaColor || null;
+    t.foto = $('#tFotoLink').value.trim() ? urlSegura($('#tFotoLink').value) : mesaFoto;
   });
   cerrarModales();
 };
@@ -1768,7 +1935,8 @@ $('#expPdf').onclick = async () => {
   doc.addImage(cv.toDataURL('image/jpeg', .92), 'JPEG', (W - w)/2, (H - h)/2, w, h);
   doc.save(`Plano_mesas_FY_${fechaArchivo()}.pdf`); toast('PDF exportado (A3 horizontal)');
 };
-$('#expJson').onclick = () => { descargar(new Blob([JSON.stringify(S, null, 1)], {type:'application/json'}), `Respaldo_mesas_FY_${fechaArchivo()}.json`); toast('Respaldo descargado'); };
+$('#expJson').onclick = () => { descargar(new Blob([JSON.stringify(Object.assign({}, S, {fotos:fotosDe(S)}), null, 1)], {type:'application/json'}), `Respaldo_mesas_FY_${fechaArchivo()}.json`); toast('Respaldo descargado (con fotos)'); };
+function importarFotos(o){ if (o && o.fotos && typeof o.fotos === 'object') { Object.assign(FOTOS, o.fotos); guardarFotos(); } if (o) delete o.fotos; }
 $('#impJson').onclick = () => $('#fileJson').click();
 $('#fileJson').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -1779,14 +1947,18 @@ $('#fileJson').onchange = async e => {
   }
   if (!o || !o.guests || !o.tables) { alert('Ese archivo no parece un respaldo válido de esta app.'); return; }
   if (!o.elementos) o.elementos = zonasIniciales();
+  importarFotos(o);
   cambiar(() => { S = o; }); selId = null; ajustar(); toast('Respaldo cargado');
 };
 function aplicarPlano(o){
+  importarFotos(o);
   S.elementos = JSON.parse(JSON.stringify(o.elementos));
   (o.mesas || []).forEach(m => {
     let t = S.tables.find(x => x.num === m.num);
     if (!t) { t = nuevaMesa(m.num, m.nombre, m.tipo || 'round', m.cap || 10, m.x, m.y); S.tables.push(t); }
     t.x = m.x; t.y = m.y; t.nombre = m.nombre || t.nombre;
+    if ('color' in m) t.color = m.color || null;
+    if ('foto' in m) t.foto = m.foto || '';
     if (m.cap && m.cap !== t.cap) {
       const sentados = t.seats.filter(Boolean);
       t.seats = new Array(m.cap).fill(null); sentados.slice(0, m.cap).forEach((id, i) => t.seats[i] = id); t.cap = m.cap;
@@ -1795,7 +1967,8 @@ function aplicarPlano(o){
 }
 $('#expPlano').onclick = () => {
   const o = {tipo:'plano-mesas-fy', version:1, exportado:new Date().toISOString(), elementos:S.elementos,
-    mesas:S.tables.map(t => ({num:t.num, nombre:t.nombre, tipo:t.tipo, cap:t.cap, x:t.x, y:t.y}))};
+    mesas:S.tables.map(t => ({num:t.num, nombre:t.nombre, tipo:t.tipo, cap:t.cap, x:t.x, y:t.y, color:t.color || null, foto:t.foto || ''})),
+    fotos:fotosDe(S)};
   descargar(new Blob([JSON.stringify(o, null, 1)], {type:'application/json'}), `Plano_config_FY_${fechaArchivo()}.json`);
   toast('Plano y configuración descargados (sin la lista de invitados)');
 };
@@ -1855,6 +2028,7 @@ function iniciar(){
     const r = inicial(); S = r.st; S.planoVersion = PLANO_VERSION; guardar();
     setTimeout(() => toast(r.esp ? `Cargué el Excel. ${r.esp} invitado(s) no cupieron en su mesa y quedaron en "Por ubicar" (⚠).` : 'Cargué la distribución del Excel.', 5000), 300);
   }
+  cargarFotos(); podarFotos();
   opcionesFiltros(); render(); actualizarAyuda(); requestAnimationFrame(ajustar);
   window.__app = {get S(){ return S; }, soltarEnSilla, soltarEnMesa, desasignar, deshacer, rehacer, ubicacion, get selId(){ return selId; }};
 }
