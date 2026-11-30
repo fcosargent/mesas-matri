@@ -1137,7 +1137,18 @@ function zonasIniciales(){
       color:st.f, borde:st.s, grosor:(z.t === 'pista' || z.t === 'anexo') ? 10 : 6, vertical:!!z.vertical,
       tam: z.grande ? (z.t === 'pista' ? 96 : 110) : (z.t === 'barra' ? 40 : 46)}));
   });
+  out.push(pistaLed());
   return out;
+}
+const PLANO_VERSION = 2;
+function pistaLed(){
+  return Object.assign({}, BASE_ELEM, {id:'pista-led', tipo:'rect', x:3000, y:1740, w:1450, h:540,
+    nombre:'Pista LED', patron:'led', color:'#17142B', borde:'#8C7BFF', grosor:10, tam:90,
+    descripcion:'Pista de baile LED con cuadros de luz de colores.'});
+}
+function migrarPlano(st){ // agrega novedades del plano sin tocar lo que ya dibujaste
+  if ((st.planoVersion || 1) < 2 && !st.elementos.some(e => e.id === 'pista-led' || /pista led/i.test(e.nombre || ''))) st.elementos.push(pistaLed());
+  st.planoVersion = PLANO_VERSION;
 }
 const PLANTILLAS = [
   {label:'🟪 Pista LED', h:'rect', p:{nombre:'Pista LED', patron:'led', color:'#17142B', borde:'#8C7BFF', grosor:10, tam:90}},
@@ -1839,9 +1850,9 @@ $('#cerrarImp').onclick = () => $('#vistaImp').classList.remove('on');
 /* ---------- Inicio ---------- */
 function iniciar(){
   const guardado = cargar();
-  if (guardado) { S = guardado; if (!S.elementos) { S.elementos = zonasIniciales(); guardar(); } }
+  if (guardado) { S = guardado; if (!S.elementos) S.elementos = zonasIniciales(); if (S.planoVersion !== PLANO_VERSION) { migrarPlano(S); guardar(); } }
   else {
-    const r = inicial(); S = r.st; guardar();
+    const r = inicial(); S = r.st; S.planoVersion = PLANO_VERSION; guardar();
     setTimeout(() => toast(r.esp ? `Cargué el Excel. ${r.esp} invitado(s) no cupieron en su mesa y quedaron en "Por ubicar" (⚠).` : 'Cargué la distribución del Excel.', 5000), 300);
   }
   opcionesFiltros(); render(); actualizarAyuda(); requestAnimationFrame(ajustar);
