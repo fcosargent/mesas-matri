@@ -224,6 +224,7 @@ body:not(.editar) .solo-editar{display:none}
     </div>
   </div>
   <button class="btn" id="btnImprimir">🖨 Vista de impresión</button>
+  <button class="btn" id="btnSync" title="Guardar y compartir los cambios entre ustedes dos">🔄 Sincronizar</button>
   <button class="btn" id="btnDrive" title="Guardar las fotos en tu Google Drive">☁ Google Drive</button>
   <button class="btn" id="btnSalir" style="display:none" title="Borra los datos de este navegador y vuelve a pedir la clave">🔒 Cerrar sesión</button>
   <input type="file" id="fileXlsx" accept=".xlsx,.xls" hidden>
@@ -312,6 +313,18 @@ body:not(.editar) .solo-editar{display:none}
     <button class="btn" id="tVaciar">Vaciar</button>
     <button class="btn" data-cerrar>Cancelar</button>
     <button class="btn prim" id="tGuardar">Guardar</button>
+  </div>
+</div></div>
+
+<div class="modal-fondo" id="mSync"><div class="modal">
+  <h3>🔄 Sincronizar entre ustedes</h3>
+  <div class="info">Los cambios (mesas, invitados, plano, colores y fotos) se guardan solos en la nube y el otro los ve aparecer en segundos, sin recargar. Solo pueden entrar los dos correos autorizados.</div>
+  <div class="info" id="syEstado"></div>
+  <div class="info" style="margin-bottom:0">Si los dos editan a la vez, gana el último cambio guardado. Para no pisarse, conviene que uno edite mientras el otro mira.</div>
+  <div class="acciones">
+    <button class="btn peligro izq" id="syCerrar" style="display:none">Cerrar sesión</button>
+    <button class="btn prim" id="syEntrar">Iniciar sesión con Google</button>
+    <button class="btn" data-cerrar>Cerrar</button>
   </div>
 </div></div>
 
@@ -1028,7 +1041,7 @@ function inicial(){
   const esp = sentarSugeridos(st);
   return {st, esp};
 }
-function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) { if (typeof toast === 'function') toast('No se pudo guardar en este navegador (sin espacio). Exporta un respaldo.', 6000); } }
+function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) { if (typeof toast === 'function') toast('No se pudo guardar en este navegador (sin espacio). Exporta un respaldo.', 6000); } if (typeof syncCambio === 'function') syncCambio(); }
 function cargar(){
   try { const raw = localStorage.getItem(CLAVE); if (raw) { const o = JSON.parse(raw); if (o && o.guests && o.tables) return o; } } catch(e) {}
   return null;
@@ -1448,6 +1461,7 @@ async function subirFoto(file, nombre){
     const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     FOTOS[id] = d;
     if (!guardarFotos()) { delete FOTOS[id]; return null; }
+    if (typeof syncCambio === 'function') setTimeout(syncCambio, 0);
     toast('Foto cargada (' + Math.round(d.length * 0.75 / 1024) + ' KB)');
     return 'foto:' + id;
   } catch(e) { toast(e.message); return null; }
@@ -2162,9 +2176,125 @@ function iniciar(){
   }
   cargarFotos(); podarFotos();
   if (driveActivo()) prepararDrive().catch(() => {});
+  iniciarSync();
   opcionesFiltros(); render(); actualizarAyuda(); requestAnimationFrame(ajustar);
   window.__app = {get S(){ return S; }, soltarEnSilla, soltarEnMesa, desasignar, deshacer, rehacer, ubicacion, get selId(){ return selId; }};
 }
+
+/* ---------- Sincronización en la nube (Firebase Auth + Firestore) ---------- */
+const FIREBASE_BUILD = {"apiKey": "AIzaSyDhEY5SVc-keZE8JcAEJuZ_M69J322iV8I", "authDomain": "mesas-matri-516303.firebaseapp.com", "projectId": "mesas-matri-516303", "storageBucket": "mesas-matri-516303.firebasestorage.app", "messagingSenderId": "919663800096", "appId": "1:919663800096:web:7a9b1caa236afcc2737145"};
+const FB_VER = '10.12.2';
+const SYNC = {m:null, db:null, auth:null, user:null, unsub:null, timer:null, estado:'off', id:Math.random().toString(36).slice(2, 9),
+  miRev:0, ultimoJson:'', subidas:new Set(), pendiente:null, errorTxt:''};
+const syncCfg = () => FIREBASE_BUILD;
+const syncDisponible = () => !!(syncCfg() && syncCfg().apiKey) && location.protocol.startsWith('http');
+function syncEstadoUI(){
+  const b = $('#btnSync'); if (!b) return;
+  const t = {off:'🔄 Sincronizar', conectando:'🔄 Conectando…', ok:'✅ Sincronizado', guardando:'⏳ Guardando…', error:'⚠ Sin sincronizar'}[SYNC.estado] || '🔄 Sincronizar';
+  b.textContent = t;
+  const u = SYNC.user;
+  const est = $('#syEstado');
+  if (est) est.innerHTML = !syncDisponible() ? (location.protocol.startsWith('http') ? 'La sincronización todavía no está configurada en esta versión.' : 'La sincronización funciona desde el link de internet (https), no abriendo el archivo directo.')
+    : (u ? `Conectado como <b>${esc(u.email)}</b>. ${SYNC.estado === 'error' ? '<br><span style="color:var(--rojo)">' + esc(SYNC.errorTxt) + '</span>' : (SYNC.estado === 'guardando' ? 'Guardando cambios…' : 'Todo guardado en la nube ✓')}`
+      : 'Sin sesión. Inicia sesión con tu Google para guardar y compartir los cambios.' + (SYNC.errorTxt ? '<br><span style="color:var(--rojo)">' + esc(SYNC.errorTxt) + '</span>' : ''));
+  $('#syEntrar').style.display = u || !syncDisponible() ? 'none' : '';
+  $('#syCerrar').style.display = u ? '' : 'none';
+}
+async function cargarFB(){
+  if (SYNC.m) return SYNC.m;
+  const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
+  const [app, auth, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  return SYNC.m = {app, auth, fs};
+}
+async function iniciarSync(){
+  if (!syncDisponible()) { syncEstadoUI(); return; }
+  SYNC.estado = 'conectando'; syncEstadoUI();
+  try {
+    const {app, auth, fs} = await cargarFB();
+    const a = app.initializeApp(syncCfg());
+    SYNC.auth = auth.getAuth(a); SYNC.db = fs.getFirestore(a);
+    auth.onAuthStateChanged(SYNC.auth, u => {
+      SYNC.user = u || null;
+      if (u) { SYNC.estado = 'conectando'; syncEstadoUI(); syncEscuchar(); }
+      else { if (SYNC.unsub) { SYNC.unsub(); SYNC.unsub = null; } SYNC.estado = 'off'; syncEstadoUI(); }
+    });
+  } catch(e) { SYNC.estado = 'error'; SYNC.errorTxt = 'No pude cargar la sincronización: ' + e.message; syncEstadoUI(); }
+}
+const syncDoc = () => SYNC.m.fs.doc(SYNC.db, 'mesas', 'estado');
+function syncEscuchar(){
+  if (SYNC.unsub) SYNC.unsub();
+  const fs = SYNC.m.fs;
+  SYNC.unsub = fs.onSnapshot(syncDoc(), {includeMetadataChanges:false}, snap => {
+    if (!snap.exists()) { syncSubir(true); return; }       // primera vez: sube lo que hay aquí
+    const d = snap.data();
+    if (d.por === SYNC.id && d.rev === SYNC.miRev) { SYNC.estado = 'ok'; syncEstadoUI(); return; }   // es mi propio cambio
+    if (ls.get('mesasFY_sync_sucio') === '1') { syncSubir(true); return; }   // tenía cambios sin subir (estaba sin conexión)
+    if (d.json === SYNC.ultimoJson) { SYNC.estado = 'ok'; syncEstadoUI(); return; }
+    syncAplicar(d);
+  }, err => { SYNC.estado = 'error'; SYNC.errorTxt = err.code === 'permission-denied' ? 'Este correo no tiene permiso (usa uno de los dos autorizados).' : ('Error: ' + err.message); syncEstadoUI(); });
+}
+function syncAplicar(d){
+  const ocupado = document.querySelector('.modal-fondo.on') || (typeof drag !== 'undefined' && drag && drag.activo);
+  if (ocupado) { SYNC.pendiente = d; clearTimeout(SYNC.reint); SYNC.reint = setTimeout(() => { if (SYNC.pendiente) { const p = SYNC.pendiente; SYNC.pendiente = null; syncAplicar(p); } }, 2000); return; }
+  try {
+    const nuevo = JSON.parse(d.json);
+    if (!nuevo.guests || !nuevo.tables) return;
+    if (!nuevo.elementos) nuevo.elementos = zonasIniciales();
+    SYNC.aplicando = true;
+    S = nuevo; migrarPlano(S); SYNC.ultimoJson = d.json;
+    try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) {}
+    undoStack = []; redoStack = []; selId = null;
+    SYNC.estado = 'ok'; render(); actualizarAyuda(); syncEstadoUI();
+    if (d.por !== SYNC.id) toast((d.nombre ? d.nombre.split(' ')[0] : 'Tu pareja') + ' hizo cambios: ya los ves aquí', 3500);
+    syncBajarFotos();
+  } catch(e) { console.error(e); }
+  finally { SYNC.aplicando = false; }
+}
+async function syncBajarFotos(){
+  const fs = SYNC.m.fs; let hubo = false;
+  for (const id of fotosUsadas(S)) {
+    if (FOTOS[id]) { SYNC.subidas.add(id); continue; }
+    try { const s = await fs.getDoc(fs.doc(SYNC.db, 'fotos', id)); if (s.exists()) { FOTOS[id] = s.data().d; SYNC.subidas.add(id); hubo = true; } } catch(e) {}
+  }
+  if (hubo) { guardarFotos(); renderPlano(); }
+}
+function syncCambio(){
+  if (SYNC.aplicando) return;
+  if (!SYNC.user || !SYNC.db) return;   // sin sesión no se marca nada: al entrar, lo que hay en la nube manda
+  ls.set('mesasFY_sync_sucio', '1');
+  SYNC.estado = 'guardando'; syncEstadoUI();
+  clearTimeout(SYNC.timer); SYNC.timer = setTimeout(() => syncSubir(false), 1200);
+}
+async function syncSubir(inicial){
+  if (!SYNC.user || !SYNC.db || !S) return;
+  const fs = SYNC.m.fs;
+  try {
+    for (const id of fotosUsadas(S)) {   // primero las fotos que aún no están en la nube
+      if (SYNC.subidas.has(id) || !FOTOS[id]) continue;
+      await fs.setDoc(fs.doc(SYNC.db, 'fotos', id), {d:FOTOS[id]});
+      SYNC.subidas.add(id);
+    }
+    const json = JSON.stringify(S);
+    if (json.length > 950000) throw new Error('El plano es muy grande para sincronizar (' + Math.round(json.length / 1024) + ' KB). Quita algún elemento.');
+    if (!inicial && json === SYNC.ultimoJson) { ls.set('mesasFY_sync_sucio', '0'); SYNC.estado = 'ok'; syncEstadoUI(); return; }   // nada nuevo que subir
+    const rev = Date.now();
+    SYNC.miRev = rev; SYNC.ultimoJson = json;
+    await fs.setDoc(syncDoc(), {json, rev, por:SYNC.id, nombre:SYNC.user.displayName || SYNC.user.email, email:SYNC.user.email});
+    ls.set('mesasFY_sync_sucio', '0');
+    SYNC.estado = 'ok'; SYNC.errorTxt = ''; syncEstadoUI();
+    if (inicial) toast('Sincronización activada: lo de este navegador quedó en la nube', 4000);
+  } catch(e) {
+    SYNC.estado = 'error'; SYNC.errorTxt = e.code === 'permission-denied' ? 'Este correo no tiene permiso.' : e.message; syncEstadoUI();
+  }
+}
+$('#btnSync').onclick = () => { syncEstadoUI(); abrirModal('#mSync'); };
+$('#syEntrar').onclick = async () => {
+  if (!SYNC.m) { toast('Cargando…'); return; }
+  try { SYNC.errorTxt = ''; await SYNC.m.auth.signInWithPopup(SYNC.auth, new SYNC.m.auth.GoogleAuthProvider()); toast('Sesión iniciada ✓'); }
+  catch(e) { SYNC.errorTxt = e.code === 'auth/popup-blocked' ? 'El navegador bloqueó la ventana de Google: permítela e inténtalo otra vez.' : (e.code === 'auth/popup-closed-by-user' ? '' : 'No se pudo iniciar sesión: ' + (e.code || e.message)); syncEstadoUI(); }
+};
+$('#syCerrar').onclick = async () => { try { await SYNC.m.auth.signOut(SYNC.auth); toast('Sesión cerrada: ya no se guardan cambios en la nube'); } catch(e) {} };
+window.addEventListener('online', () => { if (SYNC.user && ls.get('mesasFY_sync_sucio') === '1') syncSubir(false); });
 
 /* ---------- Clave (versión publicada: invitados cifrados con AES-256) ---------- */
 async function descifrar(pass){
