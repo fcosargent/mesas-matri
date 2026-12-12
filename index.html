@@ -84,6 +84,9 @@ details.bajados summary{cursor:pointer;color:var(--suave);font-size:13px;padding
 #plano.panning{cursor:grabbing}
 #planoWrap::before{content:"";position:absolute;right:0;bottom:0;z-index:0;width:min(420px,45%);height:min(500px,70%);background:var(--salvia);-webkit-mask:var(--nalca) no-repeat right bottom/contain;mask:var(--nalca) no-repeat right bottom/contain;opacity:.9;pointer-events:none}
 .ayuda{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--suave);background:rgba(255,255,255,.85);border:1px solid var(--linea);border-radius:8px;padding:5px 9px;pointer-events:none}
+#escala{position:absolute;left:12px;bottom:44px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--suave);background:rgba(255,255,255,.85);border:1px solid var(--linea);border-radius:8px;padding:4px 9px;pointer-events:none;z-index:2}
+#escBar{display:block;height:6px;border:2px solid var(--oro-osc);border-top:0;min-width:10px}
+#zNom{font-size:14px!important;font-weight:600}
 .zoomctl{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:4px}
 .zoomctl .btn{width:36px;height:36px;padding:0;font-size:18px;box-shadow:var(--sombra)}
 #ghost{position:fixed;z-index:100;pointer-events:none;background:var(--papel);border:1px solid var(--oro);border-radius:20px;padding:5px 12px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:13px;display:none;transform:translate(-50%,-130%)}
@@ -269,10 +272,12 @@ body:not(.editar) .solo-editar{display:none}
   <div id="planoWrap">
     <svg id="plano" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="polyHint"><span id="polyTxt">Haz clic en cada vértice del polígono</span><button class="btn prim" id="polyOk">Terminar</button><button class="btn" id="polyNo">Cancelar</button></div>
+    <div id="escala" title="Escala del plano (medidas reales)"><span id="escBar"></span><span id="escTxt"></span></div>
     <div class="ayuda" id="ayuda">Arrastra un invitado a una silla · Rueda = zoom · Arrastra el fondo para moverte</div>
     <div class="zoomctl">
       <button class="btn" id="zIn" title="Acercar">＋</button>
       <button class="btn" id="zOut" title="Alejar">－</button>
+      <button class="btn" id="zNom" title="Nombres en las sillas: automático (según el zoom) / siempre / ocultos">Aa</button>
       <button class="btn" id="zFit" title="Ajustar a pantalla">⤢</button>
     </div>
   </div>
@@ -308,7 +313,7 @@ body:not(.editar) .solo-editar{display:none}
 <div class="modal-fondo" id="mMesa"><div class="modal">
   <h3 id="mMesaTit">Mesa</h3>
   <div class="campo"><label>Nombre / grupo</label><input type="text" id="tNombre"></div>
-  <div class="campo"><label>Número</label><input type="number" id="tNum" min="1" max="99"></div>
+  <div class="campo"><label>Número oficial (0 = mesa de novios MN1)</label><input type="number" id="tNum" min="0" max="99" title="0 = mesa de novios (MN1)"></div>
   <div class="campo"><label>Capacidad (puestos)</label><select id="tCap"></select></div>
   <div class="campo"><label>Color de la mesa</label>
     <div class="color-fila">
@@ -963,36 +968,26 @@ const CLAVE = 'mesasMatriFY_v1';
 const NS = 'http://www.w3.org/2000/svg';
 
 /* ---------- Plano (coordenadas del mundo, ~1 unidad = 1 cm) ---------- */
-const MUNDO = {w: 6150, h: 3300};
-const SALON = {x: 600, y: 750, w: 5150, h: 1980};
-const ZONAS = [
-  {t:'terraza', x:600, y:150, w:5150, h:600, label:'TERRAZA', grande:true},
-  {t:'barra', x:1500, y:150, w:420, h:120, label:'BARRA'},
-  {t:'bano', x:120, y:1500, w:480, h:800, label:'BAÑO\nHOMBRES'},
-  {t:'obst', x:1400, y:1800, w:330, h:300, label:'Estructura'},
-  {t:'pista', x:2550, y:1620, w:2350, h:780, label:'PISTA DE BAILE', grande:true},
-  {t:'anexo', x:4900, y:1660, w:850, h:740, label:''},
-  {t:'franja', x:2500, y:2400, w:3250, h:330, label:''},
-  {t:'barra', x:2510, y:2400, w:440, h:130, label:'BARRA'},
-  {t:'volumen', x:600, y:2730, w:2250, h:450, label:''},
-  {t:'bano', x:2850, y:2730, w:600, h:450, label:'BAÑO\nNOVIOS'},
-  {t:'bano', x:4200, y:2730, w:1550, h:450, label:'BAÑO\nMUJERES'},
-  {t:'acceso', x:5880, y:1000, w:140, h:500, label:'ACCESO', vertical:true},
-];
+/* Medidas reales en cm (1 unidad = 1 cm). Origen (0,0) = esquina superior izquierda del salón.
+   Fuente: Lay Out "Casona Totoral - Opción 1" de la banquetera (escala real: mesa redonda = 1,8 m) y croquis de medidas
+   (salón 14,1 m de fondo, terraza 4,5 m). Eje Y hacia abajo: la terraza queda arriba (Y negativo) y el acceso abajo. */
+const MUNDO = {w: 3400, h: 3000};
+const SALON = {x: 0, y: 0, w: 2663, h: 1409};
 const ESTILO_ZONA = {
   terraza:{f:'#D8ECF7', s:'#9CC3DA'}, barra:{f:'#8FCBB0', s:'#5E9F84'}, bano:{f:'#A9D8C2', s:'#6FAE93'},
   obst:{f:'#B9DCD5', s:'#6E9E95'}, pista:{f:'#CFE3CB', s:'#7FA77A'}, anexo:{f:'#D9EAD6', s:'#8FB28A'},
-  franja:{f:'#E1EEDC', s:'#A5C29E'}, volumen:{f:'#D6E9DF', s:'#94BBA8'}, acceso:{f:'#A9D8C2', s:'#6FAE93'}
+  franja:{f:'#E1EEDC', s:'#A5C29E'}, volumen:{f:'#D6E9DF', s:'#94BBA8'}, acceso:{f:'#A9D8C2', s:'#6FAE93'},
+  bft:{f:'#F2E2C4', s:'#B79A62'}, gris:{f:'#D8D8D2', s:'#9A9A92'}, parking:{f:'#E4E4DE', s:'#B5B5AC'}
 };
-const POS_MESAS = { // posiciones por defecto (número de mesa → centro)
-  1:[3050,1050],
-  2:[950,1060], 3:[1510,1060], 4:[2070,1060],
-  5:[950,1500], 6:[1510,1500], 7:[2070,1500],
-  8:[1000,1960], 9:[1100,2440], 10:[1800,2440],
-  11:[3950,1060], 12:[4480,1340], 13:[5000,1060], 14:[5450,1340]
-};
-const R_MESA = 78, R_SILLA = 27, D_SILLA = 116, D_LABEL = 150;
-const RECT = {w: 860, h: 120};
+/* Numeración OFICIAL (la de la banquetera): MN1 = mesa de novios, mesas 1 a 13. Centros de mesa en cm. */
+const POS_OFICIAL = {0:[1244,160], 1:[744,163], 2:[472,363], 3:[190,186], 4:[929,433], 5:[1709,170], 6:[1940,388], 7:[2189,166],
+  8:[182,541], 9:[688,685], 10:[374,797], 11:[552,1096], 12:[1054,1041], 13:[198,1111]};
+/* El Excel numera: 1 = novios, 2..14 = mesas. Oficial: MN1 (0) y 1..13. */
+const MAPA_EXCEL = (() => { const m = {1:0}; for (let k = 2; k <= 14; k++) m[k] = k - 1; return m; })();
+const R_MESA = 90, R_SILLA = 24, D_SILLA = 128, D_LABEL = 166;
+const RECT = {w: 498, h: 130};
+const numTxt = n => n === 0 ? 'MN1' : String(n);
+const etq = n => n === 0 ? 'MN1' : 'Mesa ' + n;
 
 /* ---------- Estados ---------- */
 const ESTADOS = {
@@ -1037,11 +1032,19 @@ function construirDesde(datos, mantener){
     tables = S.tables.map(t => Object.assign({}, t, {seats: new Array(t.cap).fill(null)}));
   } else {
     tables = datos.mesas.map(m => {
-      const p = POS_MESAS[m.num] || [SALON.x + 400, SALON.y + 400];
-      return m.num === 1 ? nuevaMesa(1, m.nombre, 'rect', 16, p[0], p[1]) : nuevaMesa(m.num, m.nombre, 'round', 10, p[0], p[1]);
+      const p = POS_OFICIAL[m.num] || [SALON.w / 2, SALON.h / 2];
+      return m.num === 0 ? nuevaMesa(0, m.nombre, 'rect', 16, p[0], p[1]) : nuevaMesa(m.num, m.nombre, 'round', 10, p[0], p[1]);
     });
   }
-  return {guests, tables, elementos: S && S.elementos ? S.elementos : zonasIniciales()};
+  return {guests, tables, elementos: S && S.elementos ? S.elementos : zonasIniciales(), planoVersion: PLANO_VERSION};
+}
+function remapNum(n){ return n == null ? n : (n in MAPA_EXCEL ? MAPA_EXCEL[n] : n - 1); }
+function remapGrupo(gr){ return String(gr || '').replace(/^Mesa (\d+)/, (a, n) => etq(remapNum(+n))); }
+function remapDatos(d){   // pasa el Excel (1..14) a la numeración oficial (MN1, 1..13), una sola vez
+  if (!d || d.__oficial) return d;
+  return {__oficial:true, leyenda:d.leyenda,
+    mesas:d.mesas.map(m => Object.assign({}, m, {num:remapNum(m.num)})),
+    invitados:d.invitados.map(g => Object.assign({}, g, {mesaSugerida:remapNum(g.mesaSugerida), grupo:remapGrupo(g.grupo)}))};
 }
 function sentarSugeridos(st, soloLibres){
   const porMesa = {};
@@ -1090,13 +1093,13 @@ function soltarEnSilla(gid, tid, idx){
     t2.seats[idx] = gid;
     G(gid).espera = false;
   });
-  toast(dest ? 'Intercambiados: ' + bonito(G(gid).nombre) + ' ⇄ ' + bonito(G(dest).nombre) : bonito(G(gid).nombre) + ' → Mesa ' + t.num + ', puesto ' + (idx+1));
+  toast(dest ? 'Intercambiados: ' + bonito(G(gid).nombre) + ' ⇄ ' + bonito(G(dest).nombre) : bonito(G(gid).nombre) + ' → ' + etq(t.num) + ', puesto ' + (idx+1));
 }
 function soltarEnMesa(gid, tid){
   const t = T(tid); const o = ubicacion(gid);
   if (o && o.t.id === tid) return;
   const i = t.seats.indexOf(null);
-  if (i < 0) { toast('Mesa ' + t.num + ' está llena. Suelta sobre una silla para intercambiar.'); return; }
+  if (i < 0) { toast(etq(t.num) + ' está llena. Suelta sobre una silla para intercambiar.'); return; }
   soltarEnSilla(gid, tid, i);
 }
 function desasignar(gid){
@@ -1107,7 +1110,18 @@ function desasignar(gid){
 
 /* ---------- Render: plano ---------- */
 const svg = $('#plano');
-function setVB(){ svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+function setVB(){
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  try { actualizarEscala(); if (typeof S !== 'undefined' && S && calcLbl() !== LBL_ON) renderPlano(); } catch(e) {}
+}
+function actualizarEscala(){
+  const bar = $('#escBar'); if (!bar) return;
+  const pxCm = (svg.clientWidth || 900) / vb.w;
+  const pasos = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+  const cm = pasos.find(p => p * pxCm >= 70) || 5000;
+  bar.style.width = Math.round(cm * pxCm) + 'px';
+  $('#escTxt').textContent = cm >= 100 ? (cm / 100) + ' m' : cm + ' cm';
+}
 function ajustar(){
   const r = svg.getBoundingClientRect(); const asp = (r.height || 1) / (r.width || 1);
   const L = limites(), pad = 60, W = L.w + pad*2, H = L.h + pad*2;
@@ -1118,7 +1132,7 @@ function ajustar(){
 function asientos(t){
   const n = t.cap, out = [];
   if (t.tipo === 'rect') {
-    const ends = n >= 8 ? 2 : (n >= 6 ? 1 : 0);
+    const ends = n > 16 ? (n - 16 >= 2 ? 2 : 1) : 0;
     const rest = n - ends*2, top = Math.ceil(rest/2), bot = rest - top;
     const hw = RECT.w/2, hh = RECT.h/2;
     for (let i=0;i<top;i++){ const x = t.x - hw + RECT.w*(i+.5)/top; out.push({x, y:t.y-hh-R_SILLA-10, lado:'top'}); }
@@ -1146,13 +1160,13 @@ const SVG_CSS = `
 .zona-lbl{font-family:'Cormorant Garamond',Georgia,serif;fill:#4D6B5C;font-size:46px;letter-spacing:4px;text-anchor:middle}
 .zona-lbl.grande{font-size:110px;fill:#fff;letter-spacing:10px;opacity:.95}
 .zona-lbl.pista{fill:#6E8F69;opacity:.85;font-size:96px}
-.mesa-num{font-family:'Cormorant Garamond',Georgia,serif;font-size:40px;font-weight:bold;fill:#3E443A;text-anchor:middle}
-.mesa-nom{font-family:Segoe UI,Arial,sans-serif;font-size:17px;fill:#3E443A;text-anchor:middle}
-.mesa-cnt{font-family:Segoe UI,Arial,sans-serif;font-size:19px;fill:#3E443A;text-anchor:middle;font-weight:600}
+.mesa-num{font-family:'Cormorant Garamond',Georgia,serif;font-size:44px;font-weight:bold;fill:#3E443A;text-anchor:middle}
+.mesa-nom{font-family:Jost,Segoe UI,Arial,sans-serif;font-size:16px;fill:#3E443A;text-anchor:middle}
+.mesa-cnt{font-family:Jost,Segoe UI,Arial,sans-serif;font-size:19px;fill:#3E443A;text-anchor:middle;font-weight:600}
 .mesa-cnt.mal{fill:#C0392B}
-.ini{font-family:Segoe UI,Arial,sans-serif;font-size:19px;font-weight:700;fill:#3A3530;text-anchor:middle;pointer-events:none}
-.num-silla{font-family:Segoe UI,Arial,sans-serif;font-size:15px;fill:#B5AA98;text-anchor:middle;pointer-events:none}
-.lbl{font-family:Segoe UI,Arial,sans-serif;font-size:21px;fill:#3A3530;pointer-events:none}
+.ini{font-family:Jost,Segoe UI,Arial,sans-serif;font-size:17px;font-weight:700;fill:#3A3530;text-anchor:middle;pointer-events:none}
+.num-silla{font-family:Jost,Segoe UI,Arial,sans-serif;font-size:14px;fill:#B5AA98;text-anchor:middle;pointer-events:none}
+.lbl{font-family:Jost,Segoe UI,Arial,sans-serif;font-size:19px;fill:#3A3530;pointer-events:none}
 .silla{cursor:pointer}
 .silla.libre circle.sc{fill:#fff;stroke:#B4BBAC;stroke-dasharray:5 4}
 .silla.drop circle.sc{stroke:#7C8676;stroke-width:6}
@@ -1161,7 +1175,11 @@ const SVG_CSS = `
 .mesa.drop .mesa-cuerpo{stroke:#7C8676;stroke-width:8}
 .icono{font-size:15px;font-family:Segoe UI Symbol,Arial,sans-serif;text-anchor:middle;pointer-events:none}
 `;
+let NOM_MODO = (() => { try { return localStorage.getItem('mesasFY_nom') || 'auto'; } catch(e) { return 'auto'; } })();
+let LBL_FORCE = false, LBL_ON = true;
+function calcLbl(){ return LBL_FORCE || NOM_MODO === 'on' || (NOM_MODO === 'auto' && ((svg.clientWidth || 900) / vb.w) * 19 >= 5.5); }
 function renderPlano(){
+  LBL_ON = calcLbl();
   let h = `<style>${SVG_CSS}</style>
   <defs>
     <radialGradient id="gMesa" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#F3F1EA"/><stop offset="1" stop-color="#CBD1C3"/></radialGradient>
@@ -1192,7 +1210,7 @@ function renderPlano(){
           <text class="ini" x="${p.x}" y="${p.y+7}">${esc(iniciales(g.nombre))}</text>`;
         if (g.esNino) h += `<circle cx="${p.x+R_SILLA-3}" cy="${p.y-R_SILLA+3}" r="11" fill="#fff" stroke="#E0457B" stroke-width="2"/><text class="icono" x="${p.x+R_SILLA-3}" y="${p.y-R_SILLA+8}" fill="#E0457B" style="font-size:14px;font-weight:700">n</text>`;
         if (g.estado === 'capitan') h += `<circle cx="${p.x-R_SILLA+3}" cy="${p.y-R_SILLA+3}" r="11" fill="#fff" stroke="#3C78D8" stroke-width="2"/><text class="icono" x="${p.x-R_SILLA+3}" y="${p.y-R_SILLA+8}" fill="#3C78D8">★</text>`;
-        h += etiqueta(t, p, corto(g.nombre, 13)) + `</g>`;
+        h += (LBL_ON ? etiqueta(t, p, corto(g.nombre, 13)) : '') + `</g>`;
       } else {
         h += `<g class="silla libre" data-seat="${t.id}:${i}"><title>Puesto ${i+1} libre</title><circle class="sc" cx="${p.x}" cy="${p.y}" r="${R_SILLA}" stroke-width="3"/><text class="num-silla" x="${p.x}" y="${p.y+5}">${i+1}</text></g>`;
       }
@@ -1213,10 +1231,10 @@ function renderPlano(){
     }
     const nom = corto(t.nombre, t.tipo === 'rect' ? 40 : 15);
     if (t.tipo === 'rect') {
-      h += `<text class="mesa-num" x="${t.x}" y="${t.y-4}" style="pointer-events:none;${tc}">Mesa ${t.num} · ${esc(nom)}</text>`;
+      h += `<text class="mesa-num" x="${t.x}" y="${t.y-4}" style="pointer-events:none;${tc}">${etq(t.num)} · ${esc(nom)}</text>`;
       h += `<text class="mesa-cnt${mal?' mal':''}" x="${t.x}" y="${t.y+34}" style="pointer-events:none;${tc}">${ocup}/${t.cap}${esp?' · '+esp+' en espera':''}</text>`;
     } else {
-      h += `<text class="mesa-num" x="${t.x}" y="${t.y-12}" style="pointer-events:none;${tc}">${t.num}</text>`;
+      h += `<text class="mesa-num" x="${t.x}" y="${t.y-12}" style="pointer-events:none;${tc}">${numTxt(t.num)}</text>`;
       h += `<text class="mesa-nom" x="${t.x}" y="${t.y+12}" style="pointer-events:none;${tc}">${esc(nom)}</text>`;
       h += `<text class="mesa-cnt${mal?' mal':''}" x="${t.x}" y="${t.y+40}" style="pointer-events:none;${tc}">${ocup}/${t.cap}${esp?' ⚠'+esp:''}</text>`;
     }
@@ -1232,27 +1250,70 @@ const E = id => (S.elementos || []).find(e => e.id === id);
 const nid = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const rnd = v => Math.round(v);
 const BASE_ELEM = {nombre:'', descripcion:'', color:'#D9DDD2', borde:null, grosor:6, patron:'', opacidad:1, etiqueta:true, vertical:false, tam:null, icono:'', imagen:'', link:''};
-const NOMBRE_SIN_ETIQ = {anexo:'Anexo pista', franja:'Zona barra', volumen:'Volumen'};
+const PLANO_VERSION = 3;
+function zona(tipo, x, y, w, h, nombre, extra){
+  const st = ESTILO_ZONA[tipo] || ESTILO_ZONA.franja;
+  return Object.assign({}, BASE_ELEM, {id:nid(), tipo:'rect', x, y, w, h, nombre, color:st.f, borde:st.s, grosor:5, tam:46}, extra || {});
+}
 function zonasIniciales(){
-  const out = [Object.assign({}, BASE_ELEM, {id:nid(), tipo:'rect', x:SALON.x, y:SALON.y, w:SALON.w, h:SALON.h, nombre:'Salón', color:'#FFFEFB', borde:'#4A4540', grosor:10, etiqueta:false})];
-  ZONAS.forEach((z, i) => {
-    const st = ESTILO_ZONA[z.t];
-    out.push(Object.assign({}, BASE_ELEM, {id:nid() + i, tipo:'rect', x:z.x, y:z.y, w:z.w, h:z.h,
-      nombre: z.label ? z.label.replace('\n', ' ') : (NOMBRE_SIN_ETIQ[z.t] || ''), etiqueta: !!z.label,
-      color:st.f, borde:st.s, grosor:(z.t === 'pista' || z.t === 'anexo') ? 10 : 6, vertical:!!z.vertical,
-      tam: z.grande ? (z.t === 'pista' ? 96 : 110) : (z.t === 'barra' ? 40 : 46)}));
-  });
-  out.push(pistaLed());
+  const sinEtq = {etiqueta:false};
+  const out = [
+    zona('terraza', 0, -457, 2663, 457, 'TERRAZA', {tam:90, descripcion:'Terraza: 26,6 × 4,5 m.'}),
+    Object.assign(zona('franja', 0, 0, 2663, 1409, 'Salón', sinEtq), {color:'#FFFEFB', borde:'#4A4540', grosor:8, descripcion:'Salón principal: 26,6 × 14,1 m (medida del croquis y del layout).'}),
+    zona('volumen', 0, 1409, 1002, 357, 'COCINA', {descripcion:'Cocina (zona de servicio). Croquis: 5,9 m de fondo + retranqueo de 1,3 m.'}),
+    zona('bano', 1002, 1409, 424, 357, 'BAÑOS', {tam:40, descripcion:'Baños (incluye baño accesible).'}),
+    zona('acceso', 1426, 1409, 445, 357, 'ENTRADA', {tam:40, descripcion:'Entrada al salón (croquis: abertura de 5,3 m).'}),
+    zona('bano', 1871, 1409, 792, 357, 'BAÑO MUJERES', {tam:40, descripcion:'Baño de mujeres (croquis: 3,1 m).'}),
+    zona('gris', 643, 1409, 273, 69, 'Puerta de servicio', {etiqueta:false, grosor:3, descripcion:'Puerta / rampa de servicio entre cocina y barra.'}),
+    zona('franja', 918, 1232, 1745, 177, 'Pasillo de servicio', {etiqueta:false, descripcion:'Pasillo entre el salón y los baños (croquis: 1,55 m).'}),
+    zona('barra', 916, 1232, 568, 94, 'BARRA 1', {tam:46}),
+    zona('bano', -433, 399, 433, 616, 'BAÑOS HOMBRES', {tam:40, descripcion:'Baño de hombres, fuera del muro izquierdo del salón.'}),
+    zona('acceso', 1002, 1766, 1174, 591, 'ACCESO', {tam:70}),
+    zona('parking', 0, 1900, 900, 600, 'ESTACIONAMIENTOS', {patron:'rayas', tam:44, grosor:3}),
+    zona('parking', 2300, 1900, 900, 600, 'ESTACIONAMIENTOS', {patron:'rayas', tam:44, grosor:3}),
+    zona('anexo', 2663, 1409 - 790, 370, 790, 'Sala chimenea', {tam:40, descripcion:'Sala contigua de 3,7 × 7,9 m con chimenea, según el croquis. POR CONFIRMAR su ubicación exacta.'}),
+    zona('gris', 2623, 1039 - 95, 80, 190, 'Chimenea', {tam:30, etiqueta:false, grosor:4, descripcion:'Chimenea, sobre el muro de la sala contigua (croquis: a 3,7 m del extremo).'}),
+    // pista y DJ
+    Object.assign({}, BASE_ELEM, {id:'pista-led', tipo:'rect', x:1609, y:544, w:758, h:688, nombre:'Pista LED', patron:'led', color:'#17142B', borde:'#8C7BFF', grosor:8, tam:90, descripcion:'Pista de baile LED (7,6 × 6,9 m).'}),
+    Object.assign(zona('gris', 2424, 844, 220, 120, 'DJ', {color:'#2E2B3F', borde:'#17142B', icono:'🎧', tam:44, descripcion:'Cabina del DJ.'})),
+    // buffets y barras (se mueven)
+    zona('bft', 1171, -428, 284, 130, 'BFT 1', {tam:40, descripcion:'Buffet de la terraza (BFT).'}),
+    zona('bft', 1181, 553, 284, 260, 'BFT 2', {tam:44, descripcion:'Buffet del salón (BFT).'}),
+    zona('barra', 2551, -445, 95, 284, 'BAR 2', {vertical:true, tam:36}),
+    zona('barra', 334, -383, 94, 284, 'BAR 3', {vertical:true, tam:36}),
+  ];
+  // 5 mesas de cóctel de la banquetera en la terraza
+  [[763,-313],[955,-87],[1620,-65],[1830,-352],[2075,-154]].forEach((c, i) => out.push(Object.assign({}, BASE_ELEM, {id:nid() + 'T' + i, tipo:'circle', cx:c[0], cy:c[1], r:48, nombre:'T' + (i + 1), color:'#FFFFFF', borde:'#7C8676', grosor:4, tam:26, descripcion:'Mesa circular de la terraza que pone la banquetera.'})));
+  // 6 soportes pequeños del layout (¿luces o parlantes?)
+  [[1103,556],[1106,840],[1517,846],[1516,524],[1781,483],[2151,483]].forEach((c, i) => out.push(Object.assign({}, BASE_ELEM, {id:nid() + 'S' + i, tipo:'rect', x:c[0] - 31, y:c[1] - 30, w:62, h:60, nombre:'Soporte', etiqueta:false, color:'#D8D8D2', borde:'#8A8A82', grosor:3, descripcion:'Elemento pequeño del layout de la banquetera (¿pie de luz o parlante?). Renómbralo si sabes qué es.'})));
+  // cotas de referencia
+  [[1331,-520,'◄ 26,6 m ►'],[-120,700,'14,1 m'],[-90,-230,'4,5 m'],[-90,1590,'3,6 m']].forEach((c, i) => out.push(Object.assign({}, BASE_ELEM, {id:nid() + 'C' + i, tipo:'texto', x:c[0], y:c[1], nombre:c[2], color:'#667060', tam:40})));
   return out;
 }
-const PLANO_VERSION = 2;
-function pistaLed(){
-  return Object.assign({}, BASE_ELEM, {id:'pista-led', tipo:'rect', x:3000, y:1740, w:1450, h:540,
-    nombre:'Pista LED', patron:'led', color:'#17142B', borde:'#8C7BFF', grosor:10, tam:90,
-    descripcion:'Pista de baile LED con cuadros de luz de colores.'});
-}
-function migrarPlano(st){ // agrega novedades del plano sin tocar lo que ya dibujaste
-  if ((st.planoVersion || 1) < 2 && !st.elementos.some(e => e.id === 'pista-led' || /pista led/i.test(e.nombre || ''))) st.elementos.push(pistaLed());
+function pistaLed(){ return zonasIniciales().find(e => e.id === 'pista-led'); }
+const NOMBRES_ANTIGUOS = ['salón','terraza','barra','baño hombres','estructura','pista de baile','anexo pista','zona barra','volumen','baño novios','baño mujeres','acceso','pista led'];
+function migrarPlano(st){
+  const yaOficial = (st.tables || []).some(t => t.num === 0);   // numeración oficial ya aplicada (estado sin marca de versión)
+  const v = yaOficial ? PLANO_VERSION : (st.planoVersion || 1);
+  if (v < 3) {   // v3: plano a escala real + numeración oficial (MN1 y 1..13)
+    const fx = x => Math.round((x - 600) / 5150 * SALON.w), fy = y => Math.round((y - 750) / 1980 * SALON.h);
+    const propios = (st.elementos || []).filter(e => e.id !== 'pista-led' && !NOMBRES_ANTIGUOS.includes(String(e.nombre || '').trim().toLowerCase())).map(e => {
+      const c = JSON.parse(JSON.stringify(e)), k = SALON.w / 5150, ky = SALON.h / 1980;
+      if (c.tipo === 'rect') { c.x = fx(c.x); c.y = fy(c.y); c.w = Math.round(c.w * k); c.h = Math.round(c.h * ky); }
+      else if (c.tipo === 'circle') { c.cx = fx(c.cx); c.cy = fy(c.cy); c.r = Math.round(c.r * k); }
+      else if (c.tipo === 'poly') c.pts = c.pts.map(q => [fx(q[0]), fy(q[1])]);
+      else { c.x = fx(c.x); c.y = fy(c.y); }
+      return c;
+    });
+    st.elementos = zonasIniciales().concat(propios);
+    st.guests.forEach(g => { if (g.mesaSugerida != null) g.mesaSugerida = remapNum(g.mesaSugerida); g.grupo = remapGrupo(g.grupo); });
+    st.tables.forEach(t => {
+      t.num = remapNum(t.num);
+      const p = POS_OFICIAL[t.num];
+      if (p) { t.x = p[0]; t.y = p[1]; } else { t.x = fx(t.x); t.y = fy(t.y); }
+      if (t.num === 0) t.tipo = 'rect';
+    });
+  }
   st.planoVersion = PLANO_VERSION;
 }
 const PLANTILLAS = [
@@ -1275,6 +1336,7 @@ function bbox(el){
   if (el.tipo === 'rect') return {x:el.x, y:el.y, w:el.w, h:el.h};
   if (el.tipo === 'circle') return {x:el.cx - el.r, y:el.cy - el.r, w:2*el.r, h:2*el.r};
   if (el.tipo === 'poly') { const xs = el.pts.map(p => p[0]), ys = el.pts.map(p => p[1]); const x = Math.min(...xs), y = Math.min(...ys); return {x, y, w:Math.max(...xs) - x, h:Math.max(...ys) - y}; }
+  if (el.tipo === 'texto') { const w = Math.max(160, (el.nombre || '').length * (el.tam || 40) * 0.55); return {x:el.x - w/2, y:el.y - (el.tam || 40), w, h:(el.tam || 40) * 1.4}; }
   return {x:el.x - 40, y:el.y - 40, w:80, h:80};
 }
 function envolver(txt, ancho, fs){
@@ -1295,6 +1357,7 @@ function renderElem(el){
   const fill = el.patron === 'vacio' ? 'none' : (el.patron === 'led' ? 'url(#pLed)' : el.color);
   let h = `<g class="elem" data-elem="${el.id}"><title>${esc(el.nombre || 'Elemento')}${el.descripcion ? ' — ' + esc(el.descripcion) : ''}${tieneDetalles(el) ? ' (clic para ver detalles)' : ''}</title>`;
   const icon = el.icono ? String(el.icono) : '';
+  if (el.tipo === 'texto') return h + `<text x="${el.x}" y="${el.y}" text-anchor="middle" style="font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:${el.tam || 40}px;fill:${el.color || '#667060'};pointer-events:all">${esc(el.nombre)}</text></g>`;
   if (el.tipo === 'punto') {
     h += `<circle cx="${el.x}" cy="${el.y}" r="36" fill="${el.color}" stroke="${stroke}" stroke-width="5" filter="url(#sombra)"/>`;
     if (icon) h += `<text x="${el.x}" y="${el.y + 13}" text-anchor="middle" style="font-size:36px;pointer-events:none">${esc(icon)}</text>`;
@@ -1346,7 +1409,7 @@ function renderHandles(){
   return h;
 }
 function moverElem(el, dx, dy){
-  if (el.tipo === 'rect' || el.tipo === 'punto') { el.x = rnd(el.x + dx); el.y = rnd(el.y + dy); }
+  if (el.tipo === 'rect' || el.tipo === 'punto' || el.tipo === 'texto') { el.x = rnd(el.x + dx); el.y = rnd(el.y + dy); }
   else if (el.tipo === 'circle') { el.cx = rnd(el.cx + dx); el.cy = rnd(el.cy + dy); }
   else if (el.tipo === 'poly') el.pts = el.pts.map(p => [rnd(p[0] + dx), rnd(p[1] + dy)]);
 }
@@ -1621,7 +1684,7 @@ $('#eFile').onchange = async e => { const ee = E(elemEdit); const r = await subi
 $('#eQuitarFoto').onclick = () => { eFotoRef = ''; $('#eImg').value = ''; $('#eImg').placeholder = '…o pega un link de Google Drive'; previewImg(); };
 function abrirElem(id){
   const el = E(id); if (!el) return; elemEdit = id;
-  const tipos = {rect:'Rectángulo', circle:'Círculo', poly:'Polígono', punto:'Punto'};
+  const tipos = {rect:'Rectángulo', circle:'Círculo', poly:'Polígono', punto:'Punto', texto:'Texto'};
   $('#mElemTit').textContent = (el.nombre || tipos[el.tipo]) + ' · ' + tipos[el.tipo];
   $('#eNombre').value = el.nombre || ''; $('#eIcono').value = el.icono || ''; $('#eDesc').value = el.descripcion || '';
   $('#eColor').value = /^#[0-9a-f]{6}$/i.test(el.color) ? el.color : '#e8d9b5';
@@ -1681,7 +1744,7 @@ function limites(){
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (x, y, w, h) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
   (S.elementos || []).forEach(el => { const b = bbox(el); add(b.x, b.y, b.w, b.h); if (el.tipo === 'punto' && el.nombre) add(el.x, el.y - 30, 60 + el.nombre.length * (el.tam || 34) * 0.6, 60); });
-  S.tables.forEach(t => t.tipo === 'rect' ? add(t.x - RECT.w/2 - 200, t.y - 220, RECT.w + 400, 440) : add(t.x - 300, t.y - 190, 600, 380));
+  S.tables.forEach(t => t.tipo === 'rect' ? add(t.x - RECT.w/2 - 120, t.y - 200, RECT.w + 240, 400) : add(t.x - 190, t.y - 190, 380, 380));
   if (!isFinite(x0)) return {x:0, y:0, w:MUNDO.w, h:MUNDO.h};
   return {x:x0 - 60, y:y0 - 60, w:x1 - x0 + 120, h:y1 - y0 + 120};
 }
@@ -1709,7 +1772,7 @@ function renderPanel(){
       <span class="pt" style="background:${c.f};border-color:${c.s}"></span>
       <span class="nom">${esc(bonito(g.nombre))}${g.espera ? `<div class="gr">${esc(g.grupo)}</div>` : ''}</span>
       ${g.esNino ? '<span class="badge">niño/a</span>' : ''}${g.estado === 'capitan' ? '<span class="badge">★ capitán</span>' : ''}
-      ${g.espera ? `<span class="badge esp">Mesa ${g.mesaSugerida}</span>` : ''}</div>`;
+      ${g.espera ? `<span class="badge esp">${etq(g.mesaSugerida)}</span>` : ''}</div>`;
   });
   if (!vis.length) h = `<div class="vacio">${pend.length ? 'Nadie coincide con los filtros.' : '¡Todos los invitados activos tienen puesto! 🎉'}</div>`;
   $('#lista').innerHTML = h;
@@ -1724,7 +1787,7 @@ function renderStats(){
   const porEst = {}; act.forEach(g => porEst[g.estado] = (porEst[g.estado] || 0) + 1);
   let h = `<span class="stat">Activos <b>${act.length}</b></span><span class="stat">Sentados <b>${sent.length}</b> / ${cap} puestos</span><span class="stat">Por ubicar <b>${act.length - sent.length}</b></span><span class="stat">Adultos <b>${act.length - ninos}</b></span><span class="stat">Niños <b>${ninos}</b></span>`;
   Object.keys(ESTADOS).forEach(k => { if (porEst[k]) h += `<span class="stat"><span class="pt" style="background:${ESTADOS[k].f}"></span>${ESTADOS[k].label} <b>${porEst[k]}</b></span>`; });
-  const malas = S.tables.filter(t => enEspera(t)).map(t => t.num);
+  const malas = S.tables.filter(t => enEspera(t)).map(t => numTxt(t.num));
   if (malas.length) h += `<span class="stat alerta">Mesas con gente en espera: <b>${malas.join(', ')}</b></span>`;
   $('#stats').innerHTML = h;
   $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length;
@@ -1887,6 +1950,8 @@ svg.addEventListener('wheel', e => { e.preventDefault(); zoomEn(e.clientX, e.cli
 $('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomEn(r.left + r.width/2, r.top + r.height/2, 1/1.3); };
 $('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomEn(r.left + r.width/2, r.top + r.height/2, 1.3); };
 $('#zFit').onclick = ajustar;
+const NOM_TXT = {auto:'Nombres: automático (se ven al acercar)', on:'Nombres: siempre visibles', off:'Nombres: ocultos (solo iniciales)'};
+$('#zNom').onclick = () => { NOM_MODO = {auto:'on', on:'off', off:'auto'}[NOM_MODO]; try { localStorage.setItem('mesasFY_nom', NOM_MODO); } catch(e) {} renderPlano(); toast(NOM_TXT[NOM_MODO]); };
 window.addEventListener('resize', () => { const r = svg.getBoundingClientRect(); if (r.width) { vb.h = vb.w * r.height / r.width; setVB(); } });
 
 /* ---------- Modales ---------- */
@@ -1903,8 +1968,8 @@ function abrirInvitado(gid){
   $('#iGrupo').value = g ? g.grupo : 'Agregado manualmente';
   $('#iNino').checked = !!(g && g.esNino); $('#iAcomp').checked = !!(g && g.esAcompanante); $('#iNotas').value = g ? (g.notas || '') : '';
   const u = g && ubicacion(g.id);
-  let info = g ? (u ? `Sentado en <b>Mesa ${u.t.num}</b> (${esc(u.t.nombre)}), puesto ${u.i+1}.` : 'Sin puesto asignado.') : 'Se agregará a "Por ubicar".';
-  if (g && g.mesaSugerida != null) info += ` Mesa sugerida en el Excel: <b>${g.mesaSugerida}</b>.`;
+  let info = g ? (u ? `Sentado en <b>${etq(u.t.num)}</b> (${esc(u.t.nombre)}), puesto ${u.i+1}.` : 'Sin puesto asignado.') : 'Se agregará a "Por ubicar".';
+  if (g && g.mesaSugerida != null) info += ` Mesa sugerida (Excel): <b>${numTxt(g.mesaSugerida)}</b>.`;
   if (g && g.estado === 'otro' && g.colorHex) info += ` Color en el Excel: <span class="pt" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#${g.colorHex}"></span> #${g.colorHex}.`;
   $('#mInvInfo').innerHTML = info;
   $('#iQuitar').style.display = u ? '' : 'none';
@@ -1934,7 +1999,7 @@ $('#btnAddInv').onclick = () => abrirInvitado(null);
 let mesaEdit = null;
 function abrirMesa(tid){
   const t = T(tid); if (!t) return; mesaEdit = tid;
-  $('#mMesaTit').textContent = 'Mesa ' + t.num;
+  $('#mMesaTit').textContent = etq(t.num);
   $('#tNombre').value = t.nombre; $('#tNum').value = t.num;
   const ops = t.tipo === 'rect' ? [8,10,12,14,16,18,20,22,24] : [8,10,12];
   if (!ops.includes(t.cap)) ops.push(t.cap);
@@ -1966,7 +2031,7 @@ if (!window.EyeDropper) $('#tGotas').title = 'Disponible en Chrome o Edge de com
 $('#tSinColor').onclick = () => ponerColorMesa(null);
 function prevMesa(){ const v = $('#tFotoLink').value.trim(); mostrarPrev($('#tPrev'), v ? urlImagen(urlSegura(v), 500) : srcFoto(mesaFoto, 500)); }
 $('#tFotoLink').addEventListener('input', () => { if ($('#tFotoLink').value.trim()) mesaFoto = ''; prevMesa(); });
-$('#tFile').onchange = async e => { const tt = T(mesaEdit); const r = await subirFoto(e.target.files[0], tt ? `Mesa ${tt.num} - ${tt.nombre}` : 'Mesa');e.target.value = ''; if (r) { mesaFoto = r; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; prevMesa(); } };
+$('#tFile').onchange = async e => { const tt = T(mesaEdit); const r = await subirFoto(e.target.files[0], tt ? `${etq(tt.num)} - ${tt.nombre}` : 'Mesa');e.target.value = ''; if (r) { mesaFoto = r; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '✓ Foto subida (o pega un link para reemplazarla)'; prevMesa(); } };
 $('#tQuitarFoto').onclick = () => { mesaFoto = ''; $('#tFotoLink').value = ''; $('#tFotoLink').placeholder = '…o pega un link de Google Drive'; prevMesa(); };
 
 /* Ficha de mesa (clic en modo "Sentar invitados"): foto arriba + invitados */
@@ -1976,7 +2041,7 @@ function verMesa(tid){
   const im = $('#mvImg'), src = srcFoto(t.foto, 1000);
   if (src) { im.style.display = 'block'; im.onerror = () => { im.style.display = 'none'; }; im.src = src; } else { im.style.display = 'none'; im.removeAttribute('src'); }
   $('#mvColor').style.background = t.color || COLOR_MESA_BASE;
-  $('#mvTit').textContent = 'Mesa ' + t.num + ' · ' + t.nombre;
+  $('#mvTit').textContent = etq(t.num) + ' · ' + t.nombre;
   const ocup = t.seats.filter(Boolean).length, esp = enEspera(t);
   $('#mvSub').textContent = `${ocup}/${t.cap} sentados${esp ? ' · ' + esp + ' en espera' : ''}${t.foto ? '' : ' · Sin foto: agrégala con “Editar mesa”'}`;
   $('#mvLista').innerHTML = t.seats.map(id => { const g = id && G(id); return g ? `<li>${esc(bonito(g.nombre))}${g.esNino ? ' <small>(niño/a)</small>' : ''}</li>` : '<li style="color:#bbb">libre</li>'; }).join('');
@@ -1987,12 +2052,12 @@ $('#mvEditar').onclick = () => { const id = mesaVer; cerrarModales(); abrirMesa(
 $('#tGuardar').onclick = () => {
   const t0 = T(mesaEdit); if (!t0) { cerrarModales(); return; }
   const cap = +$('#tCap').value, num = +$('#tNum').value || t0.num;
-  if (num !== t0.num && S.tables.some(t => t.num === num)) { toast('Ya existe la Mesa ' + num); return; }
+  if (num !== t0.num && S.tables.some(t => t.num === num)) { toast('Ya existe la ' + etq(num).toLowerCase().replace('mn1','mesa de novios MN1')); return; }
   const fuera = t0.seats.slice(cap).filter(Boolean).length;
   if (fuera && !confirm(`Al bajar a ${cap} puestos, ${fuera} invitado(s) volverán a "Por ubicar". ¿Continuar?`)) return;
   cambiar(() => {
     const t = T(mesaEdit); t.nombre = $('#tNombre').value.trim() || ('Mesa ' + num);
-    if (num !== t.num) { S.guests.forEach(g => { if (g.mesaSugerida === t.num) g.mesaSugerida = num; }); t.num = num; }
+    if (num !== t.num) { S.guests.forEach(g => { if (g.mesaSugerida === t.num) g.mesaSugerida = num; }); t.num = num; if (num === 0) t.tipo = 'rect'; }
     if (cap > t.cap) t.seats = t.seats.concat(new Array(cap - t.cap).fill(null));
     else if (cap < t.cap) { const extra = t.seats.slice(cap).filter(Boolean); t.seats = t.seats.slice(0, cap); extra.forEach(id => { const i = t.seats.indexOf(null); if (i >= 0) t.seats[i] = id; }); }
     t.cap = cap;
@@ -2003,13 +2068,13 @@ $('#tGuardar').onclick = () => {
 };
 $('#tVaciar').onclick = () => { if (!confirm('¿Mandar a todos los de esta mesa a "Por ubicar"?')) return; cambiar(() => { const t = T(mesaEdit); t.seats = t.seats.map(() => null); }); cerrarModales(); };
 $('#tBorrar').onclick = () => {
-  const t = T(mesaEdit); if (!confirm(`¿Eliminar la Mesa ${t.num}? Sus invitados volverán a "Por ubicar".`)) return;
+  const t = T(mesaEdit); if (!confirm(`¿Eliminar ${etq(t.num)}? Sus invitados volverán a "Por ubicar".`)) return;
   cambiar(() => { S.tables = S.tables.filter(x => x.id !== mesaEdit); }); cerrarModales();
 };
 $('#btnAddMesa').onclick = () => {
-  const num = Math.max(0, ...S.tables.map(t => t.num)) + 1;
+  const num = Math.max(13, ...S.tables.map(t => t.num)) + 1;
   cambiar(() => { S.tables.push(nuevaMesa(num, 'Mesa ' + num, 'round', 10, Math.round(vb.x + vb.w/2), Math.round(vb.y + vb.h/2))); });
-  toast('Mesa ' + num + ' agregada al centro de la vista. Arrástrala a su lugar.');
+  toast(etq(num) + ' agregada al centro de la vista. Arrástrala a su lugar.');
 };
 
 /* ---------- Toolbar ---------- */
@@ -2049,7 +2114,7 @@ document.addEventListener('keydown', e => {
 function filasPorPuesto(){
   const filas = [['Mesa', 'Nombre de mesa', 'Puesto', 'Nombre', 'Estado', 'Niño', 'Grupo', 'Notas']];
   [...S.tables].sort((a,b) => a.num - b.num).forEach(t => t.seats.forEach((id, i) => {
-    const g = id && G(id); if (g) filas.push([t.num, t.nombre, i+1, g.nombre, (ESTADOS[g.estado]||ESTADOS.otro).label, g.esNino ? 'Sí' : '', g.grupo, g.notas || '']);
+    const g = id && G(id); if (g) filas.push([numTxt(t.num), t.nombre, i+1, g.nombre, (ESTADOS[g.estado]||ESTADOS.otro).label, g.esNino ? 'Sí' : '', g.grupo, g.notas || '']);
   }));
   S.guests.filter(g => g.activo && !ubicacion(g.id)).forEach(g => filas.push(['Por ubicar', '', '', g.nombre, (ESTADOS[g.estado]||ESTADOS.otro).label, g.esNino ? 'Sí' : '', g.grupo, g.notas || '']));
   return filas;
@@ -2059,7 +2124,7 @@ $('#expXlsx').onclick = () => {
   const ws1 = XLSX.utils.aoa_to_sheet(filasPorPuesto()); ws1['!cols'] = [{wch:8},{wch:24},{wch:7},{wch:26},{wch:18},{wch:6},{wch:30},{wch:30}];
   XLSX.utils.book_append_sheet(wb, ws1, 'Por puesto');
   const ts = [...S.tables].sort((a,b) => a.num - b.num), max = Math.max(...ts.map(t => t.cap));
-  const aoa = [['N°'].concat(ts.map(t => ('MESA ' + t.num + ' ' + t.nombre).toUpperCase()))];
+  const aoa = [['N°'].concat(ts.map(t => (etq(t.num) + ' ' + t.nombre).toUpperCase()))];
   for (let i = 0; i < max; i++) aoa.push([i+1].concat(ts.map(t => { const g = t.seats[i] && G(t.seats[i]); return g ? g.nombre : ''; })));
   aoa.push([]); aoa.push(['TOTAL'].concat(ts.map(t => t.seats.filter(Boolean).length)));
   const pend = S.guests.filter(g => g.activo && !ubicacion(g.id));
@@ -2071,9 +2136,9 @@ $('#expXlsx').onclick = () => {
 };
 let EXP = {x:0, y:0, w:MUNDO.w, h:MUNDO.h};
 function svgParaExportar(){
-  const sel = selId, dib = dibujo; selId = null; dibujo = null; renderPlano();
+  const sel = selId, dib = dibujo; selId = null; dibujo = null; LBL_FORCE = true; renderPlano();
   const c = svg.cloneNode(true);
-  selId = sel; dibujo = dib; renderPlano();
+  selId = sel; dibujo = dib; LBL_FORCE = false; renderPlano();
   EXP = limites();
   c.setAttribute('viewBox', `${EXP.x} ${EXP.y} ${EXP.w} ${EXP.h + 140}`); c.setAttribute('width', EXP.w); c.setAttribute('height', EXP.h + 140);
   c.querySelectorAll('.match,.sug,.drop').forEach(x => x.classList.remove('match', 'sug', 'drop'));
@@ -2117,7 +2182,7 @@ $('#fileJson').onchange = async e => {
   if (!o || !o.guests || !o.tables) { alert('Ese archivo no parece un respaldo válido de esta app.'); return; }
   if (!o.elementos) o.elementos = zonasIniciales();
   importarFotos(o);
-  cambiar(() => { S = o; }); selId = null; ajustar(); toast('Respaldo cargado');
+  cambiar(() => { S = o; migrarPlano(S); }); selId = null; ajustar(); toast('Respaldo cargado');
 };
 function aplicarPlano(o){
   importarFotos(o);
@@ -2147,14 +2212,14 @@ $('#reset').onclick = () => {
 };
 $('#resetPlano').onclick = () => {
   if (!confirm('¿Volver al plano original de la Casona (zonas y posición de mesas)? Se borran los elementos que dibujaste. (Puedes deshacer con Ctrl+Z)')) return;
-  cambiar(() => { S.elementos = zonasIniciales(); S.tables.forEach(t => { const p = POS_MESAS[t.num]; if (p) { t.x = p[0]; t.y = p[1]; } }); });
+  cambiar(() => { S.elementos = zonasIniciales(); S.tables.forEach(t => { const p = POS_OFICIAL[t.num]; if (p) { t.x = p[0]; t.y = p[1]; } }); });
   selId = null; ajustar(); toast('Plano original restaurado');
 };
 $('#impXlsx').onclick = () => $('#fileXlsx').click();
 $('#fileXlsx').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let datos;
-  try { const wb = XLSX.read(await f.arrayBuffer(), {type:'array', cellStyles:true, sheetStubs:true}); datos = parseHojaInvitados(XLSX, wb); }
+  try { const wb = XLSX.read(await f.arrayBuffer(), {type:'array', cellStyles:true, sheetStubs:true}); datos = remapDatos(parseHojaInvitados(XLSX, wb)); }
   catch(err) { alert('No pude leer el Excel: ' + err.message); return; }
   const mantener = confirm(`Leí ${datos.invitados.filter(g => g.activo).length} invitados activos y ${datos.mesas.length} mesas.\n\n¿Mantener las ubicaciones actuales de los invitados que coinciden por nombre?\n\nAceptar = mantener ubicaciones · Cancelar = redistribuir todo según el Excel`);
   cambiar(() => {
@@ -2173,7 +2238,7 @@ $('#fileXlsx').onchange = async e => {
       const ids = new Set(nuevo.guests.filter(g => g.activo).map(g => g.id));
       viejo.tables.forEach(tv => { const tn = nuevo.tables.find(t => t.id === tv.id); if (tn) tv.seats.forEach((id, i) => { if (id && ids.has(id) && i < tn.cap) tn.seats[i] = id; }); });
       // mesas nuevas del Excel que no existían
-      datos.mesas.forEach(m => { if (!nuevo.tables.some(t => t.num === m.num)) { const p = POS_MESAS[m.num] || [SALON.x + 400, SALON.y + 400]; nuevo.tables.push(nuevaMesa(m.num, m.nombre, 'round', 10, p[0], p[1])); } });
+      datos.mesas.forEach(m => { if (!nuevo.tables.some(t => t.num === m.num)) { const p = POS_OFICIAL[m.num] || [SALON.w / 2, SALON.h / 2]; nuevo.tables.push(nuevaMesa(m.num, m.nombre, 'round', 10, p[0], p[1])); } });
     }
     sentarSugeridos(nuevo);
     S = nuevo;
@@ -2183,7 +2248,7 @@ $('#fileXlsx').onchange = async e => {
 
 /* ---------- Impresión ---------- */
 $('#btnImprimir').onclick = () => {
-  $('#tarjetas').innerHTML = [...S.tables].sort((a,b) => a.num - b.num).map(t => `<div class="tarjeta"><h4>Mesa ${t.num}</h4><div class="tsub">${esc(t.nombre)} · ${t.seats.filter(Boolean).length}/${t.cap}</div><ol>${t.seats.map(id => { const g = id && G(id); return g ? `<li>${esc(bonito(g.nombre))}${g.esNino ? ' <small>(niño/a)</small>' : ''}${g.notas ? ` <small style="color:#999">— ${esc(g.notas)}</small>` : ''}</li>` : '<li class="v">—</li>'; }).join('')}</ol></div>`).join('')
+  $('#tarjetas').innerHTML = [...S.tables].sort((a,b) => a.num - b.num).map(t => `<div class="tarjeta"><h4>${etq(t.num)}</h4><div class="tsub">${esc(t.nombre)} · ${t.seats.filter(Boolean).length}/${t.cap}</div><ol>${t.seats.map(id => { const g = id && G(id); return g ? `<li>${esc(bonito(g.nombre))}${g.esNino ? ' <small>(niño/a)</small>' : ''}${g.notas ? ` <small style="color:#999">— ${esc(g.notas)}</small>` : ''}</li>` : '<li class="v">—</li>'; }).join('')}</ol></div>`).join('')
     + (() => { const p = S.guests.filter(g => g.activo && !ubicacion(g.id)); return p.length ? `<div class="tarjeta"><h4>Por ubicar</h4><div class="tsub">${p.length} invitados</div><ol>${p.map(g => `<li>${esc(bonito(g.nombre))}</li>`).join('')}</ol></div>` : ''; })();
   $('#vistaImp').classList.add('on');
 };
@@ -2191,6 +2256,7 @@ $('#cerrarImp').onclick = () => $('#vistaImp').classList.remove('on');
 
 /* ---------- Inicio ---------- */
 function iniciar(){
+  DATOS = remapDatos(DATOS);
   syncEstadoUI();
   const guardado = cargar();
   if (guardado) { S = guardado; if (!S.elementos) S.elementos = zonasIniciales(); if (S.planoVersion !== PLANO_VERSION) { migrarPlano(S); guardar(); } }
@@ -2267,12 +2333,14 @@ function syncEscuchar(){
   }, err => { SYNC.estado = 'error'; SYNC.errorTxt = err.code === 'permission-denied' ? 'Este correo no tiene permiso (usa uno de los dos autorizados).' : ('Error: ' + err.message); syncEstadoUI(); });
 }
 function syncAplicar(d){
+  let migrado = false;
   const ocupado = document.querySelector('.modal-fondo.on') || (typeof drag !== 'undefined' && drag && drag.activo);
   if (ocupado) { SYNC.pendiente = d; clearTimeout(SYNC.reint); SYNC.reint = setTimeout(() => { if (SYNC.pendiente) { const p = SYNC.pendiente; SYNC.pendiente = null; syncAplicar(p); } }, 2000); return; }
   try {
     const nuevo = JSON.parse(d.json);
     if (!nuevo.guests || !nuevo.tables) return;
     if (!nuevo.elementos) nuevo.elementos = zonasIniciales();
+    migrado = (nuevo.planoVersion || 1) < PLANO_VERSION;
     SYNC.aplicando = true;
     S = nuevo; migrarPlano(S); SYNC.ultimoJson = d.json;
     try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) {}
@@ -2282,6 +2350,7 @@ function syncAplicar(d){
     syncBajarFotos();
   } catch(e) { console.error(e); }
   finally { SYNC.aplicando = false; }
+  if (migrado) syncCambio();   // el plano se actualizó a una versión nueva: súbelo para que el otro reciba el mismo
 }
 async function syncBajarFotos(){
   const fs = SYNC.m.fs; let hubo = false;
